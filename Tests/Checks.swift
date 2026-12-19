@@ -155,6 +155,29 @@ struct Checks {
         var coarse = VolumeMotion(initial: 0.023, items: 8, step: 5)
         coarse.turn(-0.2)
         check(coarse.level == 0, "exact zero even for an uneven last step")
+        let writer = VolumeWriter()
+        let started = DispatchSemaphore(value: 0)
+        let resume = DispatchSemaphore(value: 0)
+        let finished = DispatchSemaphore(value: 0)
+        var writes: [Int] = []
+        writer.submit {
+            writes.append(0)
+            started.signal()
+            precondition(resume.wait(timeout: .now() + 3) == .success, "UI blocked by audio driver")
+        }
+        check(started.wait(timeout: .now() + 3) == .success, "audio worker starts")
+        let start = ProcessInfo.processInfo.systemUptime
+        for i in 1...100 {
+            writer.submit {
+                writes.append(i)
+                if i == 100 { finished.signal() }
+            }
+        }
+        let elapsed = (ProcessInfo.processInfo.systemUptime - start) * 1000
+        resume.signal()
+        check(finished.wait(timeout: .now() + 3) == .success, "worker drains final target")
+        check(writes == [0, 100], "only first and last targets applied during a blocked write")
+        print("Queued 100 levels in \(elapsed) ms while driver was blocked. Writes: \(writes)")
         check(AppOptions.isNewer("v1.10.0", than: "1.9.9"), "version ordering")
         check(!AppOptions.isNewer("v2.0.0-rc", than: "1.0.0"), "ignore prereleases")
         var p = Preferences()

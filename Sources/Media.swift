@@ -2,6 +2,39 @@ import AppKit
 import AudioToolbox
 import CoreAudio
 
+// One system write at a time. While it runs, only the newest target matters.
+final class VolumeWriter {
+    private let queue = DispatchQueue(label: "local.triki.dial.volume", qos: .userInitiated)
+    private let lock = NSLock()
+    private var running = false
+    private var pending: (() -> Void)?
+
+    func submit(_ write: @escaping () -> Void) {
+        let start = lock.withLock {
+            pending = write
+            if running { return false }
+            running = true
+            return true
+        }
+        if start {
+            queue.async { [self] in
+                while let write = takeNext() { write() }
+            }
+        }
+    }
+
+    private func takeNext() -> (() -> Void)? {
+        lock.withLock {
+            guard let write = pending else {
+                running = false
+                return nil
+            }
+            pending = nil
+            return write
+        }
+    }
+}
+
 enum Media {
     private static func defaultOutput() -> AudioDeviceID? {
         var address = AudioObjectPropertyAddress(
@@ -18,6 +51,7 @@ enum Media {
 
     // Read once on entry. Don't accumulate deltas from a stale or rounded hardware reading.
     struct Output {
+        let session = UUID()
         let initial: Float
         let device: AudioDeviceID
         let address: AudioObjectPropertyAddress

@@ -65,6 +65,40 @@ internal sealed class Config
     }
 }
 
+// Never hold the lock during a driver call. Coalesce pending turns to the latest target.
+internal sealed class VolumeWriter
+{
+    readonly Lock gate = new();
+    Action? pending;
+    bool running;
+
+    public void Submit(Action write)
+    {
+        lock (gate)
+        {
+            pending = write;
+            if (running) return;
+            running = true;
+        }
+        _ = Task.Run(Drain);
+    }
+
+    void Drain()
+    {
+        while (true)
+        {
+            Action write;
+            lock (gate)
+            {
+                if (pending == null) { running = false; return; }
+                write = pending;
+                pending = null;
+            }
+            write();
+        }
+    }
+}
+
 internal static class Actions
 {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();

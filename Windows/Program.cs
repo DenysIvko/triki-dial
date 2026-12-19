@@ -38,6 +38,7 @@ internal sealed class Dashboard : Form
     readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
     bool editing, updating, quit, locked, resume;
     VolumeMotion? volume;
+    readonly VolumeWriter volumeWriter = new();
     string outputId = "";
     int selected;
     IntPtr original;
@@ -233,8 +234,8 @@ internal sealed class Dashboard : Form
             {
                 int previous = volume.Level;
                 volume.Turn(motion.Travel);
-                if (volume.Level != previous) Actions.SetVolume(outputId, volume.Level);
                 overlay.UpdatePointer(volume.Position, volume.Level);
+                if (volume.Level != previous) ApplyVolume(volume, outputId, volume.Level);
                 return;
             }
             switch (command)
@@ -257,6 +258,23 @@ internal sealed class Dashboard : Form
                 overlay.UpdatePointer((selected % 8 + motion.Fraction) / Motion.VisibleItems(cfg.Items.Count, selected));
         }
         catch { Dismiss(); overlay.Draw(cfg.Items, 0, message: "Action unavailable. Check your settings."); }
+    }
+    void ApplyVolume(VolumeMotion session, string device, int level)
+    {
+        var ui = SynchronizationContext.Current!;
+        volumeWriter.Submit(() =>
+        {
+            try { Actions.SetVolume(device, level); }
+            catch
+            {
+                ui.Post(_ =>
+                {
+                    if (volume != session || IsDisposed) return;
+                    Dismiss();
+                    overlay.Draw(cfg.Items, 0, message: "Check the audio output and try again");
+                }, null);
+            }
+        });
     }
     void Run(Entry item)
     {

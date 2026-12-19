@@ -5,11 +5,58 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Triki Dial - Triki z Żabki na macOS i Windows</title>
   <meta name="description" content="Zamień kontroler Triki z Żabki w pilota do komputera. Steruj muzyką, otwieraj aplikacje i uruchamiaj skróty na macOS i Windows.">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta name="google-site-verification" content="sUHpQUgZLGStZDCV8jgH7BXXIJeqGh6jTPoGWud46AY">
+  <meta name="author" content="Denys Ivko">
+  <meta name="theme-color" content="#100d15">
   <link rel="canonical" href="https://triki.kivdra.com/">
-  <link rel="icon" href="icon.png">
+  <link rel="author" href="https://kivdra.com/about/">
+  <link rel="alternate" type="text/markdown" href="/index.md">
+  <link rel="describedby" href="/llms.txt">
+  <link rel="icon" type="image/png" sizes="256x256" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pl_PL">
+  <meta property="og:site_name" content="Triki Dial">
+  <meta property="og:url" content="https://triki.kivdra.com/">
+  <meta property="og:title" content="Triki Dial - Triki z Żabki na komputerze">
+  <meta property="og:description" content="Steruj muzyką i aplikacjami za pomocą kapsla Triki. Wypróbuj demo i pobierz bezpłatną aplikację na macOS lub Windows.">
+  <meta property="og:image" content="https://triki.kivdra.com/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Srebrny kontroler Triki z Żabki i aplikacja Triki Dial na macOS i Windows">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Triki Dial - Triki z Żabki na komputerze">
+  <meta name="twitter:description" content="Obróć kapsel, aby wybrać skrót lub zmienić głośność. Pobierz aplikację na macOS lub Windows.">
+  <meta name="twitter:image" content="https://triki.kivdra.com/share.jpg">
+  <meta name="twitter:image:alt" content="Kontroler Triki z Żabki i Triki Dial na macOS i Windows">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "@id": "https://triki.kivdra.com/#app",
+    "name": "Triki Dial",
+    "url": "https://triki.kivdra.com/",
+    "image": "https://triki.kivdra.com/share.jpg",
+    "description": "Steruj muzyką, aplikacjami i skrótami na komputerze za pomocą kontrolera Triki z Żabki.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": ["macOS 14+", "Windows 10 2004+ x64", "Windows 11 x64"],
+    "softwareRequirements": "Kontroler Żabka Triki i Bluetooth Low Energy",
+    "author": {"@type": "Person", "name": "Denys Ivko", "url": "https://kivdra.com/about/"},
+    "isAccessibleForFree": true,
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "PLN"},
+    "sameAs": "https://github.com/DenysIvko/triki-dial",
+    "downloadUrl": [
+      "https://github.com/DenysIvko/triki-dial/releases/latest/download/Triki-Dial-macOS.dmg",
+      "https://github.com/DenysIvko/triki-dial/releases/latest/download/Triki-Dial-Windows-x64-Setup.exe"
+    ]
+  }
+  </script>
   <link rel="preload" as="font" href="fonts/sora.woff2" crossorigin>
   <link rel="stylesheet" href="dial.css">
   <script defer src="dial.js"></script>
+  <script defer src="analytics.js"></script>
 </head>
 <body>
   <header class="wrap">
@@ -29,7 +76,7 @@
         <div class="copy">
           <p class="eyebrow">PILOT BLUETOOTH DO MACA I PC</p>
           <h1><em>Triki</em> z Żabki<br>na komputerze.</h1>
-          <p class="lead">Zamień kontroler z Żappki w pilota do komputera. Obracaj kapsel, żeby sterować muzyką, wybierać aplikacje i uruchamiać skróty.</p>
+          <p class="lead">Triki Dial zamienia kontroler z Żappki w pilota do komputera. Obracaj kapsel, żeby sterować muzyką, wybierać aplikacje i uruchamiać skróty.</p>
           <div class="downloads">
             <a href="https://github.com/DenysIvko/triki-dial/releases/latest/download/Triki-Dial-macOS.dmg">
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M1 20h22M12 8v6m-3-3 3 3 3-3"/></svg>
@@ -75,17 +122,27 @@
         <div class="steps">
           <article><b>01</b><h3>Zainstaluj Triki Dial</h3><p>Na Macu z macOS 14 lub nowszym przeciągnij aplikację do folderu Aplikacje. W Windows 10 (od wersji 2004) lub 11 uruchom instalator. Wydawca nie jest zweryfikowany. Przed instalacją sprawdź sumę kontrolną pliku.</p></article>
           <article><b>02</b><h3>Obudź kontroler</h3><p>Zamknij Żappkę, zezwól na dostęp do Bluetooth i naciśnij środek kapsla. Triki Dial wykryje kontroler, nawet jeśli nie widać go na liście urządzeń Bluetooth.</p></article>
-          <article><b>03</b><h3>Dodaj skróty</h3><p>Na pasku menu lub w zasobniku systemowym wybierz „Edytuj koło”. Dodaj aplikacje, strony i kombinacje klawiszy. Na Macu możesz też korzystać z aplikacji Skróty.</p></article>
+          <article><b>03</b><h3>Dodaj skróty</h3><p>Na pasku menu lub w zasobniku systemowym wybierz „Edit wheel”. Dodaj aplikacje, strony i kombinacje klawiszy. Na Macu możesz też korzystać z aplikacji Skróty.</p></article>
         </div>
       </div>
     </section>
     <section id="tips" class="wrap">
       <h2>Częste pytania</h2>
+      <details><summary>Czy Triki z Żabki działa bez Żappki?</summary><p>Tak. Triki Dial łączy się bezpośrednio z kapslem przez Bluetooth Low Energy. Wystarczy komputer z Bluetooth LE, macOS 14 lub nowszym albo Windows 10 (od wersji 2004) lub 11 w wersji x64. Jeśli kontroler jest połączony z telefonem, najpierw zamknij Żappkę.</p></details>
       <details><summary>Jak sterować muzyką?</summary><p>Wybierz „Odtwórz/pauza”, aby włączyć lub wstrzymać odtwarzanie. W trybie „Głośność” obracaj kapsel w prawo, żeby wypełnić pierścień, lub w lewo, żeby ściszyć do zera. Kliknij, aby zakończyć, albo odczekaj cztery sekundy. W ustawieniach możesz zmienić ten czas i wielkość kroku. Na Macu sterowanie odtwarzaniem może wymagać zgody w ustawieniach dostępności.</p></details>
-      <details><summary>Jak zamknąć koło lub ponownie połączyć Triki?</summary><p>Przytrzymaj przycisk przez sekundę, aby zamknąć koło. Domyślnie po 15 minutach bezczynności aplikacja rozłącza się z kontrolerem, żeby oszczędzać baterię. Naciśnij przycisk, aby go obudzić, lub wybierz „Połącz ponownie”.</p></details>
+      <details><summary>Jak zamknąć koło lub ponownie połączyć Triki?</summary><p>Przytrzymaj przycisk przez sekundę, aby zamknąć koło. Po 15 minutach bezczynności aplikacja domyślnie rozłącza się z kontrolerem, żeby oszczędzać baterię. Żółty trójkąt oznacza brak połączenia. Naciśnij środek kapsla lub wybierz „Connect” albo „Reconnect” w menu aplikacji. Niebieska tarcza oznacza, że kontroler przesyła dane.</p></details>
       <details><summary>Gdzie są przechowywane moje dane?</summary><p>Dane z kontrolera, gesty i skróty pozostają na komputerze. Aplikacja raz dziennie sprawdza w serwisie GitHub, czy jest dostępna nowa wersja. Możesz to wyłączyć w ustawieniach.</p></details>
+      <details id="privacy"><summary>Jak działa analityka strony?</summary><p>Za Twoją zgodą autor strony, <a href="https://kivdra.com/about/">Denys Ivko</a>, korzysta z Google Analytics 4. Google otrzymuje informacje o odwiedzinach, źródle ruchu, przeglądarce, użyciu demo oraz kliknięciach w linki do pobrania. Pliki cookie pozwalają rozpoznać kolejne wizyty. Nie włączamy personalizacji reklam. Ta analityka nie obejmuje aplikacji na komputerze.</p><p>Decyzję zapisujemy w przeglądarce na 180 dni. W każdej chwili możesz zmienić ją w stopce. <a href="https://policies.google.com/technologies/partner-sites?hl=pl">Jak Google przetwarza dane</a>.</p></details>
     </section>
   </main>
-  <footer class="wrap"><span>Triki Dial to niezależny projekt <a href="https://kivdra.com/">Kivdra</a>. Nie jest powiązany z Żabką.</span><a href="https://github.com/DenysIvko/triki-dial/issues">Zgłoś problem ↗</a></footer>
+  <footer class="wrap">
+    <span>Triki Dial to niezależny projekt <a href="https://kivdra.com/">Kivdra</a>. Nie jest powiązany z Żabką.</span>
+    <button id="manage-analytics" hidden>Ustawienia prywatności</button>
+    <a href="https://github.com/DenysIvko/triki-dial/issues">Zgłoś problem ↗</a>
+  </footer>
+  <aside id="analytics-choice" aria-label="Prywatność" hidden>
+    <p>Czy możemy używać plików cookie Google Analytics do pomiaru odwiedzin, kliknięć i użycia demo? <a href="#privacy">Szczegóły</a></p>
+    <div><button id="decline">Nie zgadzam się</button><button id="accept">Zgadzam się</button></div>
+  </aside>
 </body>
 </html>
