@@ -96,10 +96,10 @@ internal sealed class Overlay : Form
             PaintVolumeRing(g, volume);
             var speaker = volume switch { 0 => "\uE74F", <= 33 => "\uE993", <= 66 => "\uE994", _ => "\uE995" };
             TextAt(speaker, 247, 146, 36, 90, lilac, "Segoe MDL2 Assets");
-            TextAt("V O L U M E", 247, 187, 14, 180, lilac);
+            TextAt("G Ł O Ś N O Ś Ć", 247, 187, 14, 180, lilac);
             TextAt($"{volume}%", 247, 243, 80, 310, Brushes.White);
             TextAt("↶  −        +  ↷", 247, 317, 22, 240, lilac);
-            TextAt("Click to finish", 247, 364, 16, 200, Brushes.LightGray);
+            TextAt("Kliknij, aby zakończyć", 247, 364, 16, 200, Brushes.LightGray);
             return;
         }
         g.DrawEllipse(pen, 127, 127, 240, 240);
@@ -119,12 +119,12 @@ internal sealed class Overlay : Form
             {
                 var symbol = item.Kind switch { Kind.Volume => "\uE767", Kind.PlayPause => "\uE768", Kind.File => "\uE8B7", Kind.Website => "\uE774", _ => "\uE765" };
                 TextAt(symbol, x, y - 10, 26, 60, brush, "Segoe MDL2 Assets");
-                TextAt(item.Name, x, y + 18, 13, 91, brush);
+                TextAt(item.ToString(), x, y + 18, 12, 96, brush);
             }
         }
         TextAt($"{index + 1}  /  {items.Count}", 247, 196, 14, 160, lilac);
-        TextAt(items[index].Name, 247, 233, 24, 210, Brushes.White);
-        TextAt("↶  Turn   ·   Click to run  ↷", 247, 273, 15, 224, lilac);
-        TextAt("Hold 1 s to cancel", 247, 300, 13, 190, Brushes.LightGray);
+        TextAt(items[index].ToString(), 247, 233, 23, 218, Brushes.White);
+        TextAt("↶  Obróć i kliknij  ↷", 247, 273, 15, 224, lilac);
+        TextAt("Przytrzymaj 1 s, by anulować", 247, 300, 12, 202, Brushes.LightGray);
     }
 }

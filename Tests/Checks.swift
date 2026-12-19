@@ -138,6 +138,15 @@ struct Checks {
         check(!AppOptions.isNewer("v2.0.0-rc", than: "1.0.0"), "ignore prereleases")
         var p = Preferences()
         check(p.actions[0].kind == .volume && p.actions[1].kind == .play, "default media actions")
+        check(p.actions[0].displayName == "Głośność" && p.actions[0].name == "Volume", "localized volume label")
+        check(p.actions[1].forEditing.name == "Odtwórz/pauza", "localized editor label")
+        check(p.actions[1].forEditing.id == p.actions[1].id, "editing preserves quick action ID")
+        check(p.actions[6].displayName == "Kalkulator", "localized app label")
+        check(Action(name: "Moja muzyka", kind: .play).displayName == "Moja muzyka", "preserve custom names")
+        check(Action(name: "Volume", kind: .web).displayName == "Volume", "label depends on action kind")
+        check(
+            try! JSONDecoder().decode(Kind.self, from: Data(#""Play/Pause""#.utf8)) == .play,
+            "read existing action type")
         check(p.actions.allSatisfy(\.valid), "starter apps installed")
         p.actions.append(Action(name: "Single test", kind: .shortcut, target: "One task"))
         p.doubleID = p.actions.last!.id

@@ -22,6 +22,7 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private var deadline: Timer?
     private var paused = false
     private var driftOff: Double?
+    var resting: Bool { driftOff != nil }
     private var lastPacket = 0.0
     private var savedID: String? {
         get { UserDefaults.standard.string(forKey: "controller") }
@@ -45,10 +46,10 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         if central.state != .poweredOn { reset() }
         switch central.state {
         case .poweredOn: scan()
-        case .poweredOff: state("Turn on Bluetooth")
-        case .unauthorized: state("Allow Bluetooth in System Settings")
-        case .unsupported: state("Bluetooth LE unavailable")
-        default: state("Starting Bluetooth...")
+        case .poweredOff: state("Włącz Bluetooth")
+        case .unauthorized: state("Zezwól na Bluetooth w ustawieniach")
+        case .unsupported: state("Bluetooth LE jest niedostępny")
+        default: state("Uruchamianie Bluetooth...")
         }
     }
 
@@ -56,7 +57,8 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         guard !paused, peer == nil, central.state == .poweredOn else { return }
         state(
             driftOff != nil
-                ? "Resting to save battery" : savedID == nil ? "Looking for Triki" : "Waiting for your Triki")
+                ? "Uśpiono, by oszczędzać baterię" : savedID == nil ? "Wyszukiwanie Triki" : "Oczekiwanie na Triki"
+        )
         central.scanForPeripherals(
             withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: driftOff != nil])
     }
@@ -80,7 +82,7 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         trace("Triki discovered at \(rssi) dBm")
         central.stopScan()
         peer = peripheral
-        state("Connecting to Triki")
+        state("Łączenie z Triki")
         central.connect(peripheral)
         watchdog(10)
     }
@@ -90,7 +92,7 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         deadline = Timer.scheduledTimer(withTimeInterval: seconds, repeats: streaming) { [weak self] _ in
             guard let self else { return }
             if !self.streaming || ProcessInfo.processInfo.systemUptime - self.lastPacket > 1 {
-                self.fail("No data from Triki")
+                self.fail("Brak danych z Triki")
             }
         }
     }
@@ -127,11 +129,11 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         if let peer { central.cancelPeripheralConnection(peer) }
         reset()
         if forget { savedID = nil }
-        if paused { state("Disconnected") } else { centralManagerDidUpdateState(central) }
+        if paused { state("Rozłączono") } else { centralManagerDidUpdateState(central) }
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
-        if p === peer { fail("Could not connect") }
+        if p === peer { fail("Nie udało się połączyć") }
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
@@ -143,14 +145,14 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
         guard p === peer else { return }
         p.delegate = self
-        state("Reading controller")
+        state("Odczyt danych z kontrolera")
         p.discoverServices([service, CBUUID(string: "180F"), CBUUID(string: "180A")])
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         guard p === peer else { return }
         guard let services = p.services, services.contains(where: { $0.uuid == service }) else {
-            return fail("Missing Triki service")
+            return fail("Brak usługi Triki")
         }
         for s in services {
             p.discoverCharacteristics(s.uuid == service ? [rx, tx, led] : [battery, firmware], for: s)
@@ -164,7 +166,7 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             light = chars.first { $0.uuid == led }
             command = chars.first { $0.uuid == rx }
             guard let notify = chars.first(where: { $0.uuid == tx }), command != nil else {
-                return fail("Missing motion channel")
+                return fail("Brak kanału danych o ruchu")
             }
             p.setNotifyValue(true, for: notify)
         } else {
@@ -174,7 +176,7 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
 
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
         guard p === peer, c.uuid == tx else { return }
-        guard c.isNotifying, let command else { return fail("Motion unavailable") }
+        guard c.isNotifying, let command else { return fail("Dane o ruchu są niedostępne") }
         // 16 g, 2000 degrees/second, 52 Hz.
         p.writeValue(
             Data([0x20, 16, 0, 0xd0, 7, 52, 0, 3]), for: command,
