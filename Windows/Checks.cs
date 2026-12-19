@@ -8,7 +8,8 @@ internal static class Checks
     {
         using var view = new Overlay();
         using var editor = new Editor(new Entry("Volume", Kind.Volume));
-        var cfg = new Config();
+        var cfg = new Config { FirstRun = false, Daily = false };
+        using var dashboard = new Dashboard(cfg, false);
         var decoder = new Decoder();
         var frames = decoder.Read([34, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8]).ToList();
         if (frames.Count != 1 || !frames[0].Down || cfg.Items[0].Kind != Kind.Volume || view.Width <= 0) return 1;

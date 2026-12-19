@@ -30,6 +30,18 @@ jobs:
           dotnet-version: 10.0.x
       - name: Build self-contained executable
         run: dotnet publish Windows -c Release -r win-x64 --self-contained true -p:DebugType=None -o .build/portable
+      - name: Include dependency notices
+        run: |
+          $notices = New-Item -ItemType Directory -Path .build/portable/Notices
+          Copy-Item Windows/NAudio-LICENSE.txt $notices
+          $runtime = (Get-Content .build/portable/TrikiDial.runtimeconfig.json -Raw | ConvertFrom-Json).runtimeOptions.includedFrameworks
+          foreach ($item in $runtime) {
+            $name = $item.name.ToLowerInvariant() + ".runtime.win-x64"
+            $root = Join-Path $env:USERPROFILE ".nuget/packages/$name/$($item.version)"
+            Get-ChildItem $root -File | Where-Object Name -Match '^(LICENSE|THIRD-PARTY-NOTICES)' | ForEach-Object {
+              Copy-Item $_.FullName (Join-Path $notices "$name-$($_.Name)")
+            }
+          }
       - name: Package per-user setup
         run: |
           $v = (Get-Content VERSION -Raw).Trim()
