@@ -40,7 +40,7 @@ function visit(storage = new Map(), hostname = host) {
     set cookie(v) { cookies.push(v); }
   };
   const location = {hostname, origin: 'https://' + hostname, search: '?utm_source=test&private=yes', reload() {}};
-  const window = {};
+  const window = {addEventListener(event, fn) { this[event] = fn; }};
   vm.runInNewContext(site('analytics.js'), {
     window, document, location, URL, URLSearchParams,
     localStorage: {getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v)}
@@ -79,4 +79,25 @@ test('no Google requests until opt-in, no tracking on other hosts, revoke and op
   assert.equal(visit(storage).scripts.length, 0);
   next.element('accept').onclick();
   assert.equal(next.window['ga-disable-G-06C6SW984W'], false);
+});
+
+test('another tab can revoke consent or clear saved settings', () => {
+  for (const clear of [false, true]) {
+    const storage = new Map();
+    const first = visit(storage);
+    first.element('accept').onclick();
+    const second = visit(storage);
+    const key = 'triki-analytics-v1';
+    const disabled = 'ga-disable-G-06C6SW984W';
+    second.window.storage({key});
+    assert.equal(second.window[disabled], false);
+    if (clear) storage.clear();
+    else first.element('decline').onclick();
+    second.window.storage({key: 'unrelated'});
+    assert.equal(second.window[disabled], false);
+    second.window.storage({key: clear ? null : key});
+    assert.equal(second.window[disabled], true);
+    second.links[0].click();
+    assert.equal(second.window.dataLayer.some(e => e[0] === 'event'), false);
+  }
 });
