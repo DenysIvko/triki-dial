@@ -6,7 +6,7 @@ final class AppOptions: ObservableObject {
     @Published var loginNote = ""
     @Published var updateNote = ""
     @Published var newer = false
-    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0"
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
     private let releases = URL(string: "https://github.com/DenysIvko/triki-dial/releases/latest")!
 
     func start() {
@@ -38,9 +38,7 @@ final class AppOptions: ObservableObject {
     func refresh() {
         let status = SMAppService.mainApp.status
         login = status == .enabled
-        loginNote =
-            status == .requiresApproval
-            ? "Zatwierdź w ustawieniach systemowych, w sekcji Rzeczy otwierane podczas logowania" : ""
+        loginNote = status == .requiresApproval ? "Approve in System Settings > Login Items" : ""
         trace("Login item enabled: \(login) status: \(status.rawValue)")
     }
 
@@ -50,7 +48,7 @@ final class AppOptions: ObservableObject {
             refresh()
         } catch {
             refresh()
-            if !login && enabled { loginNote = "Sprawdź ustawienia logowania w systemie" }
+            if !login && enabled { loginNote = "Check System Settings > Login Items" }
             trace(error.localizedDescription)
         }
     }
@@ -65,7 +63,7 @@ final class AppOptions: ObservableObject {
     func download() { NSWorkspace.shared.open(releases) }
 
     func check(silent: Bool = false) {
-        if !silent { updateNote = "Sprawdzanie..." }
+        if !silent { updateNote = "Checking GitHub..." }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastCheck")
         let url = URL(string: "https://api.github.com/repos/DenysIvko/triki-dial/releases/latest")!
         URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in
@@ -76,12 +74,12 @@ final class AppOptions: ObservableObject {
                 guard let self else { return }
                 guard status == 200, let tag else {
                     if !silent {
-                        self.updateNote = status == 404 ? "Brak wydań" : "Brak połączenia"
+                        self.updateNote = status == 404 ? "No releases published yet" : "Cannot reach GitHub"
                     }
                     return
                 }
                 self.newer = Self.isNewer(tag, than: self.version)
-                self.updateNote = self.newer ? "Nowa wersja · \(tag)" : "Aktualna"
+                self.updateNote = self.newer ? "Update available · \(tag)" : "Up to date"
             }
         }.resume()
     }

@@ -18,7 +18,7 @@ struct Render {
         try save(SettingsView(model: model, tab: 1), "gestures")
         try save(SettingsView(model: model, tab: 2), "device")
         try save(
-            Editor(action: Action(name: "Nowa karta", kind: .key), save: { _ in }).background(
+            Editor(action: Action(name: "New tab", kind: .key), save: { _ in }).background(
                 Color(nsColor: .windowBackgroundColor)), "editor")
         try save(wheel, "wheel")
         try save(SettingsView(model: model, tab: 3), "app")
@@ -28,8 +28,8 @@ struct Render {
         model.hud.state.display = .volume(42)
         try save(Overlay(state: model.hud.state), "volume")
         var many = model.prefs.actions
-        many.append(Action(name: "Nowe okno", kind: .key))
-        many.append(Action(name: "Wyszukiwanie", kind: .shortcut))
+        many.append(Action(name: "New window", kind: .key))
+        many.append(Action(name: "Research", kind: .shortcut))
         try save(Wheel(actions: many, index: 1), "eight")
     }
 

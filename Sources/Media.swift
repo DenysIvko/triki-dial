@@ -45,7 +45,7 @@ enum Media {
     static func playPause() -> String? {
         guard CGPreflightPostEventAccess() else {
             _ = CGRequestPostEventAccess()
-            return "Zezwól na dostęp w ustawieniach dostępności"
+            return "Allow Triki Dial in Accessibility"
         }
         // System-defined media key, NX_KEYTYPE_PLAY (16), down and up.
         let events = [0xA, 0xB].compactMap { state in
@@ -54,7 +54,7 @@ enum Media {
                 modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state << 8)), timestamp: 0,
                 windowNumber: 0, context: nil, subtype: 8, data1: (16 << 16) | (state << 8), data2: -1)?.cgEvent
         }
-        guard events.count == 2 else { return "Nie udało się wysłać polecenia" }
+        guard events.count == 2 else { return "Could not send media key" }
         events.forEach { $0.post(tap: .cghidEventTap) }
         return nil
     }

@@ -11,14 +11,14 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let appMenu = NSMenu()
         let main = NSMenu()
         main.addItem(withTitle: "Triki Dial", action: nil, keyEquivalent: "").submenu = appMenu
-        appMenu.addItem(withTitle: "Zamknij", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        appMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         appMenu.addItem(
-            withTitle: "Zakończ Triki Dial", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        let edit = NSMenu(title: "Edycja")
-        main.addItem(withTitle: "Edycja", action: nil, keyEquivalent: "").submenu = edit
+            withTitle: "Quit Triki Dial", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let edit = NSMenu(title: "Edit")
+        main.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
         for (name, key, selector) in [
-            ("Wytnij", "x", "cut:"), ("Kopiuj", "c", "copy:"), ("Wklej", "v", "paste:"),
-            ("Zaznacz wszystko", "a", "selectAll:"), ("Cofnij", "z", "undo:"),
+            ("Cut", "x", "cut:"), ("Copy", "c", "copy:"), ("Paste", "v", "paste:"),
+            ("Select All", "a", "selectAll:"), ("Undo", "z", "undo:"),
         ] {
             edit.addItem(withTitle: name, action: NSSelectorFromString(selector), keyEquivalent: key)
         }
@@ -53,12 +53,12 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         add("\(model.status)  \(model.battery)", nil)
         menu.addItem(.separator())
-        add("Edytuj koło...", #selector(settings), ",")
-        add(model.options.newer ? "Pobierz aktualizację..." : "Sprawdź aktualizacje...", #selector(update))
-        if !model.paused && !model.connected { add("Połącz ponownie", #selector(reconnect)) }
-        add(model.paused ? "Połącz" : "Rozłącz", #selector(toggleConnection))
+        add("Edit wheel...", #selector(settings), ",")
+        add(model.options.newer ? "Download update..." : "Check for updates...", #selector(update))
+        if !model.paused && !model.connected { add("Reconnect now", #selector(reconnect)) }
+        add(model.paused ? "Connect" : "Disconnect", #selector(toggleConnection))
         menu.addItem(.separator())
-        add("Zakończ Triki Dial", #selector(quit), "q")
+        add("Quit Triki Dial", #selector(quit), "q")
     }
 
     @objc func settings() {

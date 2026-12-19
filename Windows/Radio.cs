@@ -28,7 +28,7 @@ internal sealed class Radio(Control ui, Config config, Action<string> status, Ac
     {
         Stop(); Paused = false;
         resting = rest ? Time : 0;
-        status(rest ? "Uśpiono · naciśnij Triki lub połącz ponownie" : "Wyszukiwanie Triki · naciśnij środek kapsla");
+        status(rest ? "Resting · press after sleep or reconnect" : "Looking for Triki · press once to wake");
         try
         {
             watcher = new() { ScanningMode = BluetoothLEScanningMode.Active };
@@ -36,11 +36,11 @@ internal sealed class Radio(Control ui, Config config, Action<string> status, Ac
             watcher.Stopped += Stopped;
             watcher.Start();
         }
-        catch { Stop(); status("Bluetooth niedostępny · połącz ponownie"); }
+        catch { Stop(); status("Bluetooth unavailable · reconnect to retry"); }
     }
     void Stopped(BluetoothLEAdvertisementWatcher source, BluetoothLEAdvertisementWatcherStoppedEventArgs args)
     {
-        if (args.Error != BluetoothError.Success) Post(() => { if (source == watcher) { Stop(); status("Sprawdź Bluetooth i połącz ponownie"); } });
+        if (args.Error != BluetoothError.Success) Post(() => { if (source == watcher) { Stop(); status("Check Bluetooth and reconnect"); } });
     }
     void Found(BluetoothLEAdvertisementWatcher source, BluetoothLEAdvertisementReceivedEventArgs e)
     {
@@ -51,7 +51,7 @@ internal sealed class Radio(Control ui, Config config, Action<string> status, Ac
         {
             if (source != watcher || busy || (config.Address != 0 && config.Address != address)) return;
             if (resting > 0 && Time - resting < 15) { resting = Time; return; }
-            busy = true; last = Time; source.Stop(); status("Łączenie z Triki");
+            busy = true; last = Time; source.Stop(); status("Connecting to Triki");
             Connect(address, type, generation);
         });
     }
@@ -95,7 +95,7 @@ internal sealed class Radio(Control ui, Config config, Action<string> status, Ac
                 {
                     live = true; activity = Time;
                     config.Address = device.BluetoothAddress; config.Save();
-                    status("Połączono z Triki");
+                    status("Triki connected");
                 }
                 last = Time;
                 if (s.Down || s.Spin.Length() > 30) activity = last;
@@ -119,7 +119,7 @@ internal sealed class Radio(Control ui, Config config, Action<string> status, Ac
         }
         if (tx != null) tx.ValueChanged -= Notify;
         tx = null; service?.Dispose(); service = null; device?.Dispose(); device = null;
-        decoder = new(); status("Rozłączono");
+        decoder = new(); status("Disconnected");
     }
     public void Dispose() => Stop();
 }

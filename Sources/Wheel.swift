@@ -71,7 +71,7 @@ struct VolumeDial: View {
             VStack(spacing: 10) {
                 Image(systemName: speaker)
                     .font(.system(size: 35, weight: .medium)).frame(height: 42)
-                Text("GŁOŚNOŚĆ").tracking(2.2)
+                Text("VOLUME").tracking(2.2)
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                 Text("\(value)%").font(.system(size: 82, weight: .semibold, design: .rounded))
                     .monospacedDigit().foregroundStyle(.white)
@@ -86,7 +86,7 @@ struct VolumeDial: View {
         }
         .frame(width: 466, height: 466)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Głośność")
+        .accessibilityLabel("Volume")
         .accessibilityValue("\(value)%")
     }
 }
@@ -120,8 +120,8 @@ struct Wheel: View {
                 } label: {
                     VStack(spacing: 3) {
                         ActionIcon(action: actions[i], size: 43)
-                        Text(actions[i].displayName).font(.system(size: 14, weight: .semibold))
-                            .lineLimit(1).minimumScaleFactor(0.72).padding(.horizontal, 4)
+                        Text(actions[i].name).font(.system(size: 14, weight: .semibold))
+                            .lineLimit(1).minimumScaleFactor(0.79).padding(.horizontal, 4)
                     }
                     .frame(width: 95, height: 78)
                     .foregroundStyle(selected ? ink : Color.white.opacity(0.89))
@@ -136,18 +136,18 @@ struct Wheel: View {
                 Text("\(index + 1) / \(actions.count)")
                     .font(.system(size: 13, weight: .bold, design: .rounded)).tracking(1.7)
                     .foregroundStyle(lilac)
-                Text(current.displayName)
+                Text(current.name)
                     .font(.system(size: 28, weight: .semibold, design: .rounded))
                     .lineLimit(2).minimumScaleFactor(0.65).multilineTextAlignment(.center)
                     .frame(width: 204)
                 Text(
                     compact
-                        ? "Kliknij, aby edytować" : held ? "Puść i obróć" : "Kliknij, aby uruchomić"
+                        ? "Select to edit" : held ? "Release to turn" : "Click to run"
                 )
                 .foregroundStyle(.white.opacity(0.78)).font(.system(size: 16))
                 HStack(spacing: 12) {
                     Image(systemName: "arrow.counterclockwise")
-                    Text("Obróć").font(.system(size: 14, weight: .medium))
+                    Text("Turn").font(.system(size: 14, weight: .medium))
                     Image(systemName: "arrow.clockwise")
                 }.foregroundStyle(lilac).font(.system(size: 17, weight: .medium))
             }.allowsHitTesting(false)
@@ -191,10 +191,10 @@ struct Overlay: View {
             case .wheel:
                 Wheel(
                     actions: state.actions, index: state.index, fraction: state.fraction, held: state.held)
-                hint("Przytrzymaj przez 1 s, aby anulować")
+                hint("Hold 1 second to cancel")
             case .volume(let value):
                 VolumeDial(value: value)
-                hint("Kliknij, aby zakończyć")
+                hint("Click to finish")
             case .hold(let progress):
                 HStack(spacing: 14) {
                     ZStack {
@@ -205,7 +205,7 @@ struct Overlay: View {
                         .rotationEffect(.degrees(-90))
                         Image(systemName: "dial.medium.fill").font(.system(size: 21))
                     }.frame(width: 44, height: 44)
-                    Text("Przytrzymaj, aby otworzyć").font(.headline)
+                    Text("Keep holding to open").font(.headline)
                 }.padding(16).background(ink, in: Capsule()).overlay(
                     Capsule().stroke(lilac.opacity(0.45), lineWidth: 1))
             case .toast(let icon, let message):
