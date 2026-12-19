@@ -35,23 +35,36 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         NSApp.mainMenu = main
         menu.delegate = self
+        model.openSettings = { [weak self] in self?.settings() }
+        model.signals.render = { [weak self] image, label in
+            guard let self, self.model.connected else { return }
+            self.item.button?.image = image ?? self.ready
+            if label != self.lastLabel { self.updateStatus() }
+        }
         item.menu = menu
         model.statusChanged = { [weak self] in self?.updateStatus() }
         updateStatus()
         model.options.start()
         model.start()
+        model.requestAccessibility()
         if !UserDefaults.standard.bool(forKey: "welcomed") || CommandLine.arguments.contains("--settings") {
             settings()
             UserDefaults.standard.set(true, forKey: "welcomed")
         }
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) {
+        model.authorized = AXIsProcessTrusted()
+    }
+
+    private var lastLabel = ""
     private func updateStatus() {
-        item.button?.image = model.connected ? ready : attention
+        item.button?.image = model.connected ? (model.signals.preview ?? ready) : attention
         item.button?.title = " Triki"
         let detail = model.connected ? "Connected · \(model.status) \(model.battery)" : model.connectionHint
-        item.button?.toolTip = "Triki Dial · \(detail)"
-        item.button?.setAccessibilityLabel("Triki Dial, \(detail)")
+        lastLabel = model.signals.label
+        item.button?.toolTip = "Triki Dial · \(detail) · \(lastLabel)"
+        item.button?.setAccessibilityLabel("Triki Dial, \(detail), \(lastLabel)")
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -75,7 +88,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func settings() {
         if window == nil {
             let w = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 850, height: 606),
+                contentRect: NSRect(x: 0, y: 0, width: 906, height: 656),
                 styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
             w.title = "Triki Dial"
             w.appearance = NSAppearance(named: .darkAqua)

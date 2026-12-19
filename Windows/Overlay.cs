@@ -20,6 +20,7 @@ internal sealed class Overlay : Form
 
     readonly System.Windows.Forms.Timer timer = new() { Interval = 1450 };
     string? notice;
+    bool brightness;
     int index, volume = -1;
     double pointer;
     List<Entry> items = [];
@@ -35,9 +36,9 @@ internal sealed class Overlay : Form
         timer.Tick += (_, _) => Dismiss();
     }
     public void Dismiss() { timer.Stop(); Hide(); }
-    public void Draw(List<Entry> actions, int selected, int level = -1, string? message = null)
+    public void Draw(List<Entry> actions, int selected, int level = -1, string? message = null, bool screen = false)
     {
-        timer.Stop(); items = actions; index = selected; volume = level; notice = message;
+        brightness = screen; timer.Stop(); items = actions; index = selected; volume = level; notice = message;
         pointer = level >= 0 ? level / 100d : selected % 8 / (double)Motion.VisibleItems(items.Count, index);
         bool wheel = message == null;
         var bounds = Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -105,9 +106,9 @@ internal sealed class Overlay : Form
         if (volume >= 0)
         {
             PaintVolumeRing(g, pointer);
-            var speaker = volume switch { 0 => "\uE74F", <= 33 => "\uE993", <= 66 => "\uE994", _ => "\uE995" };
+            var speaker = brightness ? "\uE706" : volume switch { 0 => "\uE74F", <= 33 => "\uE993", <= 66 => "\uE994", _ => "\uE995" };
             TextAt(speaker, 247, 146, 36, 90, lilac, "Segoe MDL2 Assets");
-            TextAt("V O L U M E", 247, 187, 14, 180, lilac);
+            TextAt(brightness ? "B R I G H T N E S S" : "V O L U M E", 247, 187, 14, 230, lilac);
             TextAt($"{volume}%", 247, 243, 80, 310, Brushes.White);
             TextAt("↶  −        +  ↷", 247, 317, 22, 240, lilac);
             TextAt("Click to finish", 247, 364, 16, 200, Brushes.LightGray);
@@ -127,7 +128,25 @@ internal sealed class Overlay : Form
             var brush = active ? new SolidBrush(Ink) : new SolidBrush(Color.White);
             using (brush)
             {
-                var symbol = item.Kind switch { Kind.Volume => "\uE767", Kind.PlayPause => "\uE768", Kind.File => "\uE8B7", Kind.Website => "\uE774", _ => "\uE765" };
+                var symbol = item.Icon switch
+                {
+                    "Star" => "\uE735",
+                    "Home" => "\uE80F",
+                    "Music" => "\uE8D6",
+                    "Camera" => "\uE722",
+                    "Folder" => "\uE8B7",
+                    "Web" => "\uE774",
+                    "Clock" => "\uE823",
+                    _ => item.Kind switch
+                    {
+                        Kind.Volume => "\uE767",
+                        Kind.PlayPause => "\uE768",
+                        Kind.Brightness => "\uE706",
+                        Kind.Next => "\uE893",
+                        Kind.Previous => "\uE892",
+                        _ => item.Unassigned ? "\uE710" : "\uE8A7"
+                    }
+                };
                 TextAt(symbol, x, y - 10, 26, 60, brush, "Segoe MDL2 Assets");
                 TextAt(item.Name, x, y + 18, 13, 91, brush);
             }

@@ -7,15 +7,13 @@ struct Tuning {
     var step = 30.0
     var reverse = false
     var flipToCancel = true
-    var impactThreshold = 0.9
-    var quickImpact = false
-    var quickDouble = false
 }
 
 enum Gesture: Equatable {
     case open
     case move(Int)
-    case select, cancel, doubleClick, strongClick
+    case select, cancel
+    case clicks(Int)
 }
 
 // Keep the gesture recognizer independent of UI, Bluetooth and action execution.
@@ -35,6 +33,13 @@ struct Gestures {
     private var pressAt = 0.0
     private var lastTime: Double?
     private var lastClick: Double?
+    private(set) var clickCount = 0
+    private(set) var releasedCount = 0
+    private(set) var rotation = 0.0
+    private mutating func clearClicks() {
+        lastClick = nil
+        clickCount = 0
+    }
     private var disabledUntil = 0.0
     private var turnAfter = 0.0
     private var impact = 0.0
@@ -52,7 +57,7 @@ struct Gestures {
         face = abs(gravity.z) > 0.5 ? gravity.z : 0
         flippedAt = nil
         lastInteraction = now
-        lastClick = nil
+        clearClicks()
         fraction = 0
         pendingRate = 0
         if pressed { consumed = true }
@@ -60,7 +65,7 @@ struct Gestures {
 
     mutating func close(at now: Double) {
         showing = false
-        lastClick = nil
+        clearClicks()
         disabledUntil = now + 0.45
         fraction = 0
         if pressed { consumed = true }
@@ -68,6 +73,8 @@ struct Gestures {
 
     mutating func feed(_ s: Sample, at time: Double, tuning t: Tuning) -> Gesture? {
         travel = 0
+        rotation = 0
+        releasedCount = 0
         let gap = lastTime.map { time - $0 } ?? 0
         if gap > 0.45 {
             let wasOpen = showing
@@ -88,6 +95,12 @@ struct Gestures {
             bias = bias * 0.975 + s.gyro * 0.025
         }
 
+        // Preview each release in the tray. Commit only the longest click sequence.
+        if !pressed, !s.down, let lastClick, time - lastClick >= 0.36 {
+            let count = clickCount
+            clearClicks()
+            return .clicks(count)
+        }
         // Two consecutive samples reject mechanical bounce. Include the sample
         // just before contact in the acceleration peak.
         defer { previousImpulse = impulse }
@@ -125,16 +138,15 @@ struct Gestures {
                     return .open
                 }
                 guard duration < 0.60, pressAt >= disabledUntil else {
-                    lastClick = nil
+                    clearClicks()
                     return nil
                 }
-                if t.quickImpact && impact >= t.impactThreshold {
+                if let lastClick, pressAt - lastClick >= 0.36 { clearClicks() }
+                clickCount += 1
+                releasedCount = clickCount
+                if clickCount == 4 {
                     close(at: time)
-                    return .strongClick
-                }
-                if t.quickDouble, let first = lastClick, pressAt - first < 0.42 {
-                    close(at: time)
-                    return .doubleClick
+                    return .clicks(4)
                 }
                 lastClick = time
                 return nil
@@ -156,12 +168,11 @@ struct Gestures {
             }
             return nil
         }
-        guard showing else { return nil }
-        if time - lastInteraction > t.timeout {
+        if showing && time - lastInteraction > t.timeout {
             close(at: time)
             return .cancel
         }
-        if t.flipToCancel && face * gravity.z < -0.40 {
+        if showing && t.flipToCancel && face * gravity.z < -0.40 {
             if flippedAt == nil { flippedAt = time }
             if time - (flippedAt ?? time) > 0.24 {
                 close(at: time)
@@ -188,11 +199,14 @@ struct Gestures {
             turning = false
             return nil
         }
-        lastInteraction = time
-        travel = (rate + (turning ? 0 : pendingRate)) / (52 * t.step)
-        fraction += travel
+        rotation = (rate + (turning ? 0 : pendingRate)) / (52 * t.step)
         pendingRate = rate
         turning = true
+        // Idle motion only animates the tray. It cannot reach a level writer.
+        guard showing else { return nil }
+        lastInteraction = time
+        travel = rotation
+        fraction += travel
         if abs(fraction) >= 0.68 {
             let steps = Int(fraction.rounded())
             fraction -= Double(steps)
@@ -200,10 +214,6 @@ struct Gestures {
         }
         return nil
     }
-}
-
-func visibleItems(_ count: Int, at index: Int) -> Int {
-    min(count - index / 8 * 8, 8)
 }
 
 // Keep the pointer continuous even when the audio endpoint updates in coarse steps.

@@ -18,19 +18,16 @@ struct Render {
         try save(SettingsView(model: model, tab: 1), "gestures")
         try save(SettingsView(model: model, tab: 2), "device")
         try save(
-            Editor(action: Action(name: "New tab", kind: .key), save: { _ in }).background(
+            Editor(action: Action(name: "Example", kind: .shortcut, target: "Example"), save: { _ in }).background(
                 Color(nsColor: .windowBackgroundColor)), "editor")
         try save(wheel, "wheel")
         try save(SettingsView(model: model, tab: 3), "app")
         for value in [0, 1, 25, 50, 75, 99, 100] {
             try save(VolumeDial(value: value, position: Double(value) / 100), "volume-\(value)")
         }
-        model.hud.state.display = .volume(42, position: 0.42)
+        model.hud.state.display = .level(42, position: 0.42, brightness: false)
         try save(Overlay(state: model.hud.state), "volume")
-        var many = model.prefs.actions
-        many.append(Action(name: "New window", kind: .key))
-        many.append(Action(name: "Research", kind: .shortcut))
-        try save(Wheel(actions: many, index: 1), "eight")
+        try save(VolumeDial(value: 80, position: 0.8, brightness: true), "brightness")
     }
 
     @MainActor static func save<V: View>(_ view: V, _ name: String) throws {

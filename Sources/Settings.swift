@@ -6,124 +6,164 @@ struct Editor: View {
     @State var action: Action
     let save: (Action) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var monitor: Any?
-    @State private var shortcuts: [String] = []
+    @State private var shortcuts: [Shortcut] = []
+    @State private var loading = false
+    @State private var failed = false
+    @State private var filter = ""
 
-    private func pickFile() {
-        let open = NSOpenPanel()
-        open.canChooseDirectories = true
-        open.canChooseFiles = true
-        open.allowsMultipleSelection = false
-        open.directoryURL = URL(fileURLWithPath: "/Applications")
-        if open.runModal() == .OK, let url = open.url {
-            action.target = url.path
-            if action.name.isEmpty { action.name = url.deletingPathExtension().lastPathComponent }
-        }
+    private let icons = [
+        "sparkles", "bolt.fill", "cpu", "terminal.fill", "message.fill", "music.note",
+        "camera.fill", "house.fill", "lightbulb.fill", "moon.fill", "timer", "globe",
+        "star.fill", "headphones", "paperplane.fill", "book.fill", "heart.fill", "gearshape.fill",
+    ]
+    private var filtered: [Shortcut] {
+        shortcuts.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }
     }
-
-    private func stopListening() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-    }
-
-    private func record() {
-        if monitor != nil {
-            stopListening()
-            return
-        }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            defer { stopListening() }
-            if event.keyCode != 53, let chord = KeyChord(event) {
-                action.chord = chord
-                if action.name.isEmpty { action.name = chord.display }
-            }
-            return nil
-        }
-    }
-
-    private func loadShortcuts() {
+    private func refresh() {
+        guard action.kind == .shortcut, !loading else { return }
+        loading = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
-            process.arguments = ["list"]
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = FileHandle.nullDevice
-            do { try process.run() } catch { return }
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let names = String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
-            DispatchQueue.main.async { shortcuts = names.sorted() }
+            let entries = try? Shortcut.list()
+            DispatchQueue.main.async {
+                loading = false
+                failed = entries == nil
+                shortcuts = entries ?? []
+                if let matching = shortcuts.first(where: { $0.id == action.shortcutID }) {
+                    action.choose(matching)
+                }
+            }
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("Wheel action").font(.title2.bold()).foregroundStyle(lilac)
-            Picker("Type", selection: $action.kind) {
-                ForEach(Kind.allCases, id: \.self) { Text($0.rawValue) }
-            }
-            .pickerStyle(.menu)
-            .onChange(of: action.kind) {
-                stopListening()
-                if action.name.isEmpty || ["Volume", "Play/Pause"].contains(action.name) {
-                    action.name = [.volume, .play].contains(action.kind) ? action.kind.rawValue : ""
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                ActionIcon(action: action, size: 46).foregroundStyle(lilac)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Wheel action").font(.title2.bold())
+                    Text(action.name.isEmpty ? "Choose an action" : action.name).lineLimit(1).foregroundStyle(
+                        lilac)
                 }
-                action.target = ""
-                action.chord = nil
+                Spacer()
+                Picker("Action", selection: $action.kind) {
+                    ForEach(Kind.allCases, id: \.self) { Text($0.rawValue) }
+                }.labelsHidden().frame(width: 170)
+                    .onChange(of: action.kind) {
+                        action.name = action.kind == .shortcut ? "" : action.kind.rawValue
+                        action.shortcutID = nil
+                        action.target = ""
+                        action.symbol = nil
+                        filter = ""
+                        refresh()
+                    }
             }
-            TextField("Display name", text: $action.name).textFieldStyle(.roundedBorder)
-            Group {
-                switch action.kind {
-                case .volume, .play:
-                    Label(action.detail, systemImage: action.kind.icon)
-                case .file:
-                    HStack {
-                        Button("Choose...") { pickFile() }
-                        Text(action.target.isEmpty ? "Select an app, document or folder" : action.target)
-                            .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            if action.kind == .shortcut {
+                HStack {
+                    TextField("Search Apple Shortcuts", text: $filter).textFieldStyle(.roundedBorder)
+                    Button {
+                        refresh()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
                     }
-                case .web:
-                    TextField("https://example.com", text: $action.target).textFieldStyle(.roundedBorder)
-                case .key:
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Button(monitor == nil ? "Record keys" : "Listening... Esc to stop") { record() }
-                            Text(action.chord?.display ?? "").font(.title3.bold())
+                    .disabled(loading).help("Reload shortcuts")
+                    Button("Open Shortcuts") {
+                        if let url = NSWorkspace.shared.urlForApplication(
+                            withBundleIdentifier: "com.apple.shortcuts")
+                        {
+                            NSWorkspace.shared.open(url)
                         }
-                        Text(
-                            "Sends keys to the frontmost app. Allow Triki Dial in Privacy & Security > Accessibility when prompted."
-                        ).foregroundStyle(.secondary)
                     }
-                case .shortcut:
-                    VStack(alignment: .leading) {
-                        HStack {
-                            TextField("Exact shortcut name", text: $action.target).textFieldStyle(.roundedBorder)
-                            Menu("Choose") {
-                                ForEach(shortcuts, id: \.self) { name in
-                                    Button(name) {
-                                        action.target = name
-                                        if action.name.isEmpty { action.name = name }
+                }
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        if filtered.isEmpty {
+                            Text(
+                                loading
+                                    ? "Loading…"
+                                    : failed
+                                        ? "Cannot load Shortcuts. Open it and retry."
+                                        : shortcuts.isEmpty
+                                            ? "Create a shortcut, then reload." : "No matching shortcuts"
+                            )
+                            .foregroundStyle(.secondary).padding()
+                        }
+                        ForEach(filtered) { item in
+                            let on = item.id == action.shortcutID
+                            Button {
+                                action.choose(item)
+                            } label: {
+                                HStack {
+                                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(on ? lilac : .secondary)
+                                    Text(item.name).lineLimit(1)
+                                    Spacer()
+                                    if shortcuts.contains(where: { $0.name == item.name && $0.id != item.id }) {
+                                        Text(item.id.uuidString.prefix(6)).font(.caption.monospaced())
                                     }
-                                }
-                            }.fixedSize().disabled(shortcuts.isEmpty)
+                                }.padding(.horizontal, 10).frame(height: 32)
+                                    .background(
+                                        on ? lilac.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8)
+                                    )
+                                    .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
                         }
-                        Text("Build multi-step tasks in Apple's Shortcuts app.").foregroundStyle(.secondary)
-                    }.onAppear { loadShortcuts() }
+                    }.padding(5)
+                }.frame(height: 150).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+                if !loading && action.shortcutID != nil
+                    && !shortcuts.contains(where: { $0.id == action.shortcutID })
+                {
+                    Text("Shortcut unavailable. Choose a replacement.").foregroundStyle(.orange)
                 }
-            }.frame(minHeight: 55, alignment: .topLeading)
+            }
+            LabeledContent("Wheel label") {
+                TextField("Display name", text: $action.name).textFieldStyle(.roundedBorder).frame(width: 295)
+            }
+            HStack {
+                Text("Icon").font(.headline)
+                Spacer()
+                Button("Automatic") { action.symbol = nil }.disabled(action.symbol == nil)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 9), spacing: 7) {
+                ForEach(icons, id: \.self) { sym in
+                    Button {
+                        action.symbol = sym
+                    } label: {
+                        Image(systemName: sym).font(.system(size: 17, weight: .medium))
+                            .frame(width: 39, height: 34)
+                            .foregroundStyle(action.symbol == sym ? ink : .white)
+                            .background(
+                                action.symbol == sym ? lilac : .white.opacity(0.08),
+                                in: RoundedRectangle(cornerRadius: 9))
+                    }.buttonStyle(.plain).help(sym)
+                }
+            }
+            Divider()
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save action") {
+                    action.name = action.name.trimmingCharacters(in: .whitespacesAndNewlines)
                     save(action)
                     dismiss()
-                }
-                .keyboardShortcut(.defaultAction).disabled(!action.valid || monitor != nil)
+                }.keyboardShortcut(.defaultAction).disabled(!action.valid)
             }
         }
-        .padding(26).frame(width: 480)
+        .padding(24).frame(width: 494)
         .background(ink).tint(lilac).environment(\.colorScheme, .dark)
-        .onDisappear { stopListening() }
+        .onAppear { refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refresh()
+        }
+    }
+}
+
+struct TrayReadout: View {
+    @ObservedObject var signals: Signals
+    var live: Bool
+    var body: some View {
+        if live, let image = signals.preview {
+            Image(nsImage: image).help(signals.label).accessibilityLabel(signals.label)
+        }
     }
 }
 
@@ -181,7 +221,7 @@ private struct ControllerBackdrop: View {
 struct SettingsView: View {
     @ObservedObject var model: Controller
     @State var tab = 0
-    @State private var deleting: Action?
+    @State private var clearing = false
     private var actions: [Action] { model.prefs.actions }
     private var focused: Int { min(model.focus, actions.count - 1) }
 
@@ -192,6 +232,7 @@ struct SettingsView: View {
                     Circle().fill(model.connected ? lilac : .orange).frame(width: 9, height: 9)
                     Text(model.status).font(.system(size: 15, weight: .semibold))
                     Spacer()
+                    TrayReadout(signals: model.signals, live: model.connected)
                     if !model.battery.isEmpty {
                         Label("≈" + model.battery, systemImage: batterySymbol).monospacedDigit()
                             .help("Estimate reported by Triki on connection. Values can change under load.")
@@ -241,7 +282,7 @@ struct SettingsView: View {
                     Text("Gestures").tag(1)
                     Text("Device").tag(2)
                     Text("App").tag(3)
-                }.labelsHidden().pickerStyle(.segmented)
+                }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: .infinity, alignment: .leading)
                 if tab == 0 { list }
                 if tab == 1 { gestures }
                 if tab == 2 { device }
@@ -251,9 +292,9 @@ struct SettingsView: View {
                 Text(
                     "Hold for \(model.prefs.hold, specifier:"%g") s, release, then turn and click.\nHold for 1 s with the wheel open to cancel."
                 ).foregroundStyle(.secondary).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-            }.padding(24).frame(width: 402)
+            }.padding(24).frame(width: 458)
         }
-        .frame(width: 850, height: 606)
+        .frame(width: 906, height: 656)
         .background(Color(red: 0.125, green: 0.118, blue: 0.15))
         .tint(lilac)
         .environment(\.colorScheme, .dark)
@@ -262,25 +303,8 @@ struct SettingsView: View {
                 if let index = actions.firstIndex(where: { $0.id == result.id }) {
                     model.prefs.actions[index] = result
                     model.focus = index
-                } else {
-                    model.prefs.actions.append(result)
-                    model.focus = actions.count - 1
                 }
             }
-        }
-        .alert(
-            "Remove \(deleting?.name ?? "") from the wheel?",
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            presenting: deleting
-        ) { action in
-            Button("Remove", role: .destructive) {
-                guard actions.count > 1 else { return }
-                if model.prefs.strongID == action.id { model.prefs.strongID = nil }
-                if model.prefs.doubleID == action.id { model.prefs.doubleID = nil }
-                model.focus = max(0, focused - 1)
-                model.prefs.actions.removeAll { $0.id == action.id }
-            }
-            Button("Cancel", role: .cancel) {}
         }
     }
 
@@ -290,70 +314,66 @@ struct SettingsView: View {
     }
 
     private var list: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             HStack {
-                Text("Actions").font(.headline)
+                Text("Wheel actions").font(.headline)
                 Spacer()
-                Button {
-                    model.editing = Action(name: "")
-                } label: {
-                    Label("Add action", systemImage: "plus")
-                }
-                .buttonStyle(.borderedProminent).tint(Color(red: 0.44, green: 0.25, blue: 0.82))
+                Text("Click a slot to edit").font(.callout).foregroundStyle(.secondary)
             }
-            ScrollViewReader { reader in
-                ScrollView {
-                    VStack(spacing: 4) {
-                        ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
-                            HStack(spacing: 10) {
-                                Text("\(index+1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 18)
-                                ActionIcon(action: action, size: 32)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(action.name).fontWeight(.medium)
-                                    Text(
-                                        action.kind == .file && action.target.hasSuffix(".app")
-                                            ? "Open app" : action.detail
-                                    )
-                                    .foregroundStyle(.secondary).font(.caption)
-                                }.lineLimit(1)
-                                Spacer()
-                                Button {
-                                    model.focus = index
-                                    model.editing = action
-                                } label: {
-                                    Image(systemName: "pencil").frame(width: 25, height: 25)
-                                }.buttonStyle(.borderless).help("Edit action")
-                            }
-                            .padding(.horizontal, 9).frame(height: 46)
-                            .background(
-                                index == focused ? lilac.opacity(0.2) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 10)
-                            )
-                            .contentShape(Rectangle()).onTapGesture { model.focus = index }.id(index)
+            ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
+                Button {
+                    model.focus = index
+                    model.editing = action
+                } label: {
+                    HStack(spacing: 10) {
+                        Text("\(index+1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 15)
+                        ActionIcon(action: action, size: 29).foregroundStyle(lilac)
+                        Text(action.name).fontWeight(.medium).lineLimit(1)
+                        Spacer()
+                        if action.kind == .shortcut {
+                            Text(action.unassigned ? "Choose shortcut" : "Apple Shortcut")
+                                .font(.caption).foregroundStyle(lilac)
                         }
-                    }
-                }.onChange(of: focused) { reader.scrollTo(focused) }
+                        Image(systemName: "pencil").foregroundStyle(.secondary)
+                    }.padding(.horizontal, 12).frame(height: 39)
+                        .background(
+                            index == focused ? lilac.opacity(0.18) : .white.opacity(0.045),
+                            in: RoundedRectangle(cornerRadius: 10)
+                        )
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
             }
             HStack {
                 Button {
                     move(-1)
                 } label: {
                     Image(systemName: "chevron.up")
-                }.disabled(focused == 0).help("Move up")
+                }
+                .disabled(focused == 0).help("Move up")
                 Button {
                     move(1)
                 } label: {
                     Image(systemName: "chevron.down")
-                }.disabled(focused == actions.count - 1).help("Move down")
-                Button {
-                    deleting = actions[focused]
-                } label: {
-                    Image(systemName: "trash")
-                }.disabled(actions.count == 1).help("Remove from wheel")
+                }
+                .disabled(focused == actions.count - 1).help("Move down")
+                Text("Move \(actions[focused].name)").lineLimit(1).foregroundStyle(.secondary)
                 Spacer()
-                Button("Edit action") { model.editing = actions[focused] }
+                if !actions[focused].unassigned {
+                    Button("Clear slot") { clearing = true }
+                        .confirmationDialog("Clear this slot and its click bindings?", isPresented: $clearing) {
+                            Button("Clear slot", role: .destructive) { clear(focused) }
+                        }
+                }
             }
         }
+    }
+
+    private func clear(_ index: Int) {
+        var p = model.prefs
+        let id = p.actions[index].id
+        p.actions[index] = Action(id: id, name: "Shortcut \(index+1)", kind: .shortcut)
+        p.clicks = p.clicks.map { $0 == id ? nil : $0 }
+        model.prefs = p
     }
 
     private func move(_ step: Int) {
@@ -365,7 +385,7 @@ struct SettingsView: View {
     private func bindingPicker(_ label: String, _ selection: Binding<UUID?>) -> some View {
         Picker(label, selection: selection) {
             Text("Off").tag(UUID?.none)
-            ForEach(actions) { action in Text(action.name).tag(Optional(action.id)) }
+            ForEach(actions.filter(\.valid)) { action in Text(action.name).tag(Optional(action.id)) }
         }
     }
 
@@ -382,16 +402,14 @@ struct SettingsView: View {
             Toggle("Flip the controller to cancel", isOn: $model.prefs.flipToCancel)
             Divider()
             Text("When the wheel is closed").font(.headline)
-            bindingPicker("Double-click", $model.prefs.doubleID)
-            bindingPicker("Strong click", $model.prefs.strongID)
-            LabeledContent("Impact threshold") {
-                Stepper(
-                    "\(model.prefs.impactThreshold, specifier:"%.1f") g", value: $model.prefs.impactThreshold,
-                    in: 0.1...4.0, step: 0.1)
+            ForEach(0..<4, id: \.self) { i in
+                bindingPicker(Preferences.clickNames[i], $model.prefs.clicks[i])
             }
+            Toggle("Animate the tray icon", isOn: $model.prefs.animate)
             Text(
-                "Impact estimates motion during a click. Compare soft and sharp clicks before assigning an action. Strong clicks take priority."
-            ).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                "Each click lights up immediately. The action runs after a short pause or on the fourth click. Turning alone never changes volume or brightness."
+            )
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -423,7 +441,10 @@ struct SettingsView: View {
                 Button("Bluetooth") { privacy("Bluetooth") }
                 Button("Accessibility") { privacy("Accessibility") }
             }
-            Text("Keystrokes and Play/Pause may need Accessibility.").font(.callout).foregroundStyle(.secondary)
+            Text(
+                model.authorized
+                    ? "Accessibility enabled" : "Allow Triki Dial in Accessibility to control playback."
+            ).font(.callout).foregroundStyle(.secondary)
         }
     }
 
@@ -453,17 +474,17 @@ struct AppPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Text("Volume mode").font(.headline)
+            Text("Volume and brightness").font(.headline)
             Stepper(
-                "Close after \(model.prefs.volumeTimeout ?? 4) s",
-                value: Binding(get: { model.prefs.volumeTimeout ?? 4 }, set: { model.prefs.volumeTimeout = $0 }),
+                "Close after \(model.prefs.volumeTimeout) s",
+                value: Binding(get: { model.prefs.volumeTimeout }, set: { model.prefs.volumeTimeout = $0 }),
                 in: 2...10)
             Stepper(
-                "Adjust by \(model.prefs.volumeStep ?? 2)% per step",
-                value: Binding(get: { model.prefs.volumeStep ?? 2 }, set: { model.prefs.volumeStep = $0 }),
+                "Adjust by \(model.prefs.volumeStep)% per step",
+                value: Binding(get: { model.prefs.volumeStep }, set: { model.prefs.volumeStep = $0 }),
                 in: 1...5)
             Text(
-                "The dot moves at the same speed as on the wheel. The step controls how often the sound level changes. Click to finish."
+                "The dot moves at the same speed as on the wheel. The step controls how often the level changes. Click to finish."
             )
             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()

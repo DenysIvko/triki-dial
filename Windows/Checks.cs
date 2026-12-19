@@ -112,6 +112,32 @@ internal static class Checks
         }
         resume.Set();
         if (!finished.Wait(3000) || !writes.SequenceEqual([0, 100])) return 19;
+        if (cfg.Items.Count != 8 || cfg.Items.Count(x => x.Unassigned) != 3 || cfg.Clicks.Length != 4) return 20;
+        foreach (var clicks in new[] { 1, 2, 3, 4 })
+        {
+            motion = new(); events.Clear();
+            Feed(40);
+            for (int i = 1; i <= clicks; i++)
+            {
+                Feed(5, true); Feed(2);
+                if (motion.Released != i) return 21;
+                Feed(6);
+                if (i < 4 && events.Count > 0) return 22;
+            }
+            Feed(23);
+            if (!events.SequenceEqual([Command.Clicks]) || motion.Clicks != clicks) return 23;
+        }
+        events.Clear(); Feed(52, rate: 90);
+        if (motion.Travel != 0 || motion.Rotation == 0 || events.Count != 0) return 24;
+        Feed(5, true); Feed(6); time += 1; Feed(52);
+        if (events.Count != 0) return 25;
+        using var icon = new NotifyIcon();
+        var ready = SystemIcons.Application;
+        using var feedback = new TrayFeedback(icon, ready);
+        foreach (var pulse in Enum.GetValues<Pulse>()) feedback.Show(pulse);
+        if (icon.Icon == null || icon.Icon == ready) return 26;
+        feedback.Stop();
+        if (icon.Icon != ready) return 27;
         return 0;
     }
 }

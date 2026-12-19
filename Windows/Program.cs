@@ -34,14 +34,16 @@ internal sealed class Dashboard : Form
     readonly ListBox list = new() { Width = 480, Height = 245, BackColor = Overlay.Panel, BorderStyle = BorderStyle.None, ItemHeight = 30, DrawMode = DrawMode.OwnerDrawFixed };
     readonly Label status = new() { AutoSize = true, ForeColor = Overlay.Lilac };
     readonly Label reading = new() { AutoSize = true };
-    readonly ComboBox quick = Dropdown(), strong = Dropdown();
+    readonly ComboBox[] clickBoxes = [Dropdown(), Dropdown(), Dropdown(), Dropdown()];
+    readonly TrayFeedback feedback;
+    bool brightness;
+    readonly VolumeWriter screenWriter = new();
     readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
     bool editing, updating, quit, locked, resume;
     VolumeMotion? volume;
     readonly VolumeWriter volumeWriter = new();
     string outputId = "";
     int selected;
-    IntPtr original;
     const string Repo = "https://github.com/DenysIvko/triki-dial";
     readonly Version version = Assembly.GetExecutingAssembly().GetName().Version!;
 
@@ -100,20 +102,24 @@ internal sealed class Dashboard : Form
             e.Graphics.FillRectangle(fill, e.Bounds);
             TextRenderer.DrawText(e.Graphics, $"{e.Index + 1}     {entry.Name}     ·     {entry.Kind}", Font, e.Bounds, selected ? Overlay.Ink : Color.White, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         };
-        list.DoubleClick += (_, _) => Edit(false);
+        list.DoubleClick += (_, _) => Edit();
         wheel.Controls.Add(list);
-        wheel.Controls.Add(Row(Button("Add action", () => Edit(true)), Button("Edit", () => Edit(false)), Button("Up", () => MoveItem(-1)), Button("Down", () => MoveItem(1)), Button("Remove", Remove)));
-        wheel.Controls.Add(Caption("Select Volume, then turn. Click once to exit."));
+        wheel.Controls.Add(Row(Button("Edit", Edit), Button("Up", () => MoveItem(-1)), Button("Down", () => MoveItem(1)), Button("Clear slot", ClearSlot)));
+        wheel.Controls.Add(Caption("Choose a slot to edit its command, name or icon."));
         gestures.Controls.Add(Row(Caption("Hold (seconds)"), Number(1, 5, cfg.Hold, x => cfg.Hold = x, .5), Caption("Degrees per item"), Number(10, 60, cfg.Degrees, x => cfg.Degrees = (int)x, 5)));
         gestures.Controls.Add(Toggle("Reverse rotation", cfg.Reverse, x => cfg.Reverse = x));
         gestures.Controls.Add(Toggle("Flip to cancel", cfg.Flip, x => cfg.Flip = x));
-        gestures.Controls.Add(Row(Caption("Double-click"), quick));
-        gestures.Controls.Add(Row(Caption("Strong click"), strong));
-        gestures.Controls.Add(Row(Caption("Impact threshold (g)"), Number(.1, 4, cfg.Threshold, x => cfg.Threshold = x, .1)));
-        gestures.Controls.Add(reading);
-        gestures.Controls.Add(Row(Caption("Volume timeout (s)"), Number(2, 10, cfg.Timeout, x => cfg.Timeout = (int)x), Caption("Step (%)"), Number(1, 5, cfg.Step, x => cfg.Step = (int)x)));
-        quick.SelectedIndexChanged += (_, _) => { if (!updating) { cfg.Double = (quick.SelectedItem as Entry)?.Id; Changed(); } };
-        strong.SelectedIndexChanged += (_, _) => { if (!updating) { cfg.Strong = (strong.SelectedItem as Entry)?.Id; Changed(); } };
+        string[] labels = ["Single click", "Double click", "Triple click", "Four clicks"];
+        for (int i = 0; i < clickBoxes.Length; i++)
+        {
+            int index = i;
+            var box = clickBoxes[i];
+            gestures.Controls.Add(Row(Caption(labels[i]), box));
+            box.SelectedIndexChanged += (_, _) => { if (!updating) { cfg.Clicks[index] = (box.SelectedItem as Entry)?.Id; Changed(); } };
+        }
+        gestures.Controls.Add(Toggle("Animate tray icon", cfg.Animate, on => { cfg.Animate = on; feedback?.Stop(); }));
+        app.Controls.Add(Row(Caption("Level timeout (s)"), Number(2, 10, cfg.Timeout, x => cfg.Timeout = (int)x), Caption("Step (%)"), Number(1, 5, cfg.Step, x => cfg.Step = (int)x)));
+        app.Controls.Add(reading);
         RefreshList(0);
         if (cfg.FirstRun) { Config.Login = true; cfg.FirstRun = false; cfg.Save(); }
         app.Controls.Add(Toggle("Open at login", Config.Login, x => Config.Login = x));
@@ -132,17 +138,19 @@ internal sealed class Dashboard : Form
         menu.Items.Add("Check for updates", null, (_, _) => CheckUpdate(false));
         menu.Items.Add("Quit", null, (_, _) => Quit());
         tray = new() { Icon = attention, Text = "Triki Dial · Starting Bluetooth", ContextMenuStrip = menu, Visible = true };
+        feedback = new TrayFeedback(tray, ready);
         tray.DoubleClick += (_, _) => ShowEditor();
         Shown += (_, _) => { if (startup) Hide(); radio.Start(); timer.Start(); };
         timer.Tick += (_, _) => { radio.Tick(); if (cfg.Daily && DateTime.UtcNow - cfg.LastCheck > TimeSpan.FromDays(1)) CheckUpdate(true); };
         FormClosing += (_, e) => { if (!quit && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
         SystemEvents.SessionSwitch += Session;
-        FormClosed += (_, _) => { SystemEvents.SessionSwitch -= Session; timer.Stop(); radio.Dispose(); tray.Dispose(); ready.Dispose(); attention.Dispose(); overlay.Dispose(); };
+        FormClosed += (_, _) => { SystemEvents.SessionSwitch -= Session; timer.Stop(); radio.Dispose(); feedback.Dispose(); tray.Dispose(); ready.Dispose(); attention.Dispose(); overlay.Dispose(); };
     }
 
     void ConnectionChanged(string message)
     {
         status.Text = connection.Text = message;
+        feedback.Stop();
         tray.Icon = radio.Live ? ready : attention;
         tray.Text = "Triki Dial · " + (radio.Paused ? message + " · Right-click to reconnect" : message);
         motion = new(); volume = null; overlay.Dismiss();
@@ -188,22 +196,24 @@ internal sealed class Dashboard : Form
     {
         updating = true;
         list.Items.Clear(); list.Items.AddRange(cfg.Items.ToArray()); list.SelectedIndex = at;
-        foreach (var box in new[] { quick, strong })
+        var choices = cfg.Items.Where(x => !x.Unassigned).ToList();
+        for (int i = 0; i < clickBoxes.Length; i++)
         {
-            box.Items.Clear(); box.Items.Add("Off"); box.Items.AddRange(cfg.Items.ToArray());
-            box.SelectedIndex = 1 + cfg.Items.FindIndex(x => x.Id == (box == quick ? cfg.Double : cfg.Strong));
+            var box = clickBoxes[i];
+            box.Items.Clear(); box.Items.Add("Off"); box.Items.AddRange(choices.ToArray());
+            box.SelectedIndex = 1 + choices.FindIndex(x => x.Id == cfg.Clicks[i]);
         }
         updating = false;
     }
-    void Edit(bool add)
+    void Edit()
     {
         var i = list.SelectedIndex;
-        if (!add && i < 0) return;
+        if (i < 0) return;
         Dismiss(); editing = true;
-        using var editor = new Editor(add ? new Entry("", Kind.File) : cfg.Items[i]);
+        using var editor = new Editor(cfg.Items[i]);
         if (editor.ShowDialog(this) == DialogResult.OK)
         {
-            if (add) { i = cfg.Items.Count; cfg.Items.Add(editor.Result); } else cfg.Items[i] = editor.Result;
+            cfg.Items[i] = editor.Result;
             RefreshList(i); Changed();
         }
         editing = false; motion = new();
@@ -214,19 +224,29 @@ internal sealed class Dashboard : Form
         if (i < 0 || j < 0 || j >= cfg.Items.Count) return;
         (cfg.Items[i], cfg.Items[j]) = (cfg.Items[j], cfg.Items[i]); RefreshList(j); Changed();
     }
-    void Remove()
+    void ClearSlot()
     {
-        int i = list.SelectedIndex; if (i < 0 || cfg.Items.Count <= 1) return;
-        if (MessageBox.Show(this, "Remove this wheel action?", "Triki Dial", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        int i = list.SelectedIndex;
+        if (i < 0 || cfg.Items[i].Unassigned) return;
+        if (MessageBox.Show(this, "Clear this action and its click bindings?", "Triki Dial", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         var id = cfg.Items[i].Id;
-        if (cfg.Double == id) cfg.Double = null; if (cfg.Strong == id) cfg.Strong = null;
-        cfg.Items.RemoveAt(i); RefreshList(Math.Min(i, cfg.Items.Count - 1)); Changed();
+        for (int n = 0; n < cfg.Clicks.Length; n++) if (cfg.Clicks[n] == id) cfg.Clicks[n] = null;
+        cfg.Items[i] = new Entry($"Shortcut {i + 1}", Kind.Shortcut);
+        RefreshList(i); Changed();
+    }
+    void Flash(Pulse pulse, double delta = 0)
+    {
+        if (cfg.Animate && radio.Live) feedback.Show(pulse, delta);
     }
     void Dismiss() { motion.Close(Radio.Time); volume = null; overlay.Dismiss(); }
     void SampleReceived(Sample s)
     {
-        if (editing || locked) return;
+        if (editing || locked || !Enabled) return;
+        bool held = motion.Pressed;
         var command = motion.Feed(s, Radio.Time, cfg, volume != null);
+        if (!held && motion.Pressed) Flash(Pulse.Press);
+        if (motion.Released > 0) Flash((Pulse)((int)Pulse.Single + motion.Released - 1));
+        if (motion.Rotation != 0) Flash(Pulse.Turn, motion.Rotation);
         if (Visible && !motion.Pressed && motion.Impact != 0) reading.Text = $"Last click impact   {motion.Impact:0.00} g";
         try
         {
@@ -241,17 +261,16 @@ internal sealed class Dashboard : Form
             switch (command)
             {
                 case Command.Open:
-                    original = Actions.GetForegroundWindow(); selected = 0; overlay.Draw(cfg.Items, selected); break;
+                    Flash(Pulse.Hold); selected = 0; overlay.Draw(cfg.Items, selected); break;
                 case Command.Move:
                     int n = cfg.Items.Count; selected = ((selected + motion.Steps) % n + n) % n;
                     overlay.Draw(cfg.Items, selected); break;
-                case Command.Close: Dismiss(); break;
+                case Command.Close: Flash(volume == null ? Pulse.Cancel : Pulse.Done); Dismiss(); break;
                 case Command.Select:
+                    Flash(Pulse.Single);
                     if (volume != null) Dismiss(); else Run(cfg.Items[selected]); break;
-                case Command.Double:
-                case Command.Strong:
-                    original = Actions.GetForegroundWindow();
-                    if (cfg.Items.Find(x => x.Id == (command == Command.Double ? cfg.Double : cfg.Strong)) is Entry item) Run(item);
+                case Command.Clicks:
+                    if (cfg.Items.Find(x => x.Id == cfg.Clicks[motion.Clicks - 1]) is Entry item) Run(item);
                     break;
             }
             if (volume == null && motion.Active && motion.Travel != 0)
@@ -262,37 +281,42 @@ internal sealed class Dashboard : Form
     void ApplyVolume(VolumeMotion session, string device, int level)
     {
         var ui = SynchronizationContext.Current!;
-        volumeWriter.Submit(() =>
+        bool display = brightness;
+        var writer = display ? screenWriter : volumeWriter;
+        writer.Submit(() =>
         {
-            try { Actions.SetVolume(device, level); }
+            try { if (display) Actions.SetBrightness(device, level); else Actions.SetVolume(device, level); }
             catch
             {
                 ui.Post(_ =>
                 {
                     if (volume != session || IsDisposed) return;
                     Dismiss();
-                    overlay.Draw(cfg.Items, 0, message: "Check the audio output and try again");
+                    overlay.Draw(cfg.Items, 0, message: display ? "Cannot change screen brightness" : "Check the audio output and try again");
                 }, null);
             }
         });
     }
     void Run(Entry item)
     {
-        if (item.Kind == Kind.Volume)
+        if (item.Unassigned)
         {
-            var output = Actions.ReadVolume();
+            Dismiss(); ShowEditor(); list.SelectedIndex = cfg.Items.IndexOf(item); Edit(); return;
+        }
+        if (item.Kind is Kind.Volume or Kind.Brightness)
+        {
+            brightness = item.Kind == Kind.Brightness;
+            (string Id, float Initial) output;
+            try { output = brightness ? Actions.ReadBrightness() : Actions.ReadVolume(); }
+            catch { Dismiss(); overlay.Draw(cfg.Items, 0, message: brightness ? "Brightness unavailable on this display" : "No audio output"); return; }
             outputId = output.Id;
             volume = new(output.Initial, Motion.VisibleItems(cfg.Items.Count, cfg.Items.IndexOf(item)), cfg.Step);
             motion.Start(Radio.Time);
-            overlay.Draw(cfg.Items, 0, volume.Level);
+            overlay.Draw(cfg.Items, 0, volume.Level, screen: brightness);
             overlay.UpdatePointer(volume.Position, volume.Level);
             return;
         }
         Dismiss();
-        if (item.Kind == Kind.Keystroke && (original != Actions.GetForegroundWindow() || original == Handle))
-        {
-            overlay.Draw(cfg.Items, 0, message: "Switch to the target app and try again"); return;
-        }
         Actions.Run(item); overlay.Draw(cfg.Items, 0, message: item.Name);
     }
     async void CheckUpdate(bool silent)

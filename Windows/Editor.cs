@@ -8,55 +8,51 @@ internal sealed class Editor : Form
     public Editor(Entry entry)
     {
         Result = entry;
-        Text = "Triki Dial - Wheel action"; BackColor = Overlay.Panel; ForeColor = Color.White; Font = new Font("Segoe UI", 10); StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(496, 340); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
-        var body = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        Text = "Triki Dial - Wheel action";
+        BackColor = Overlay.Panel; ForeColor = Color.White; Font = new Font("Segoe UI", 10);
+        StartPosition = FormStartPosition.CenterParent;
+        ClientSize = new Size(496, 380); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
+        var body = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
         Controls.Add(body);
-        var name = new TextBox { Width = 440, Text = entry.Name, PlaceholderText = "Name shown on the wheel" };
+        var name = new TextBox { Width = 430, Text = entry.Name, PlaceholderText = "Name shown on the wheel" };
         var type = new ComboBox { Width = 240, DropDownStyle = ComboBoxStyle.DropDownList };
         type.Items.AddRange(Enum.GetValues<Kind>().Cast<object>().ToArray());
         type.SelectedItem = entry.Kind;
-        var target = new TextBox { Width = 310, Text = entry.Target };
+        var icon = new ComboBox { Width = 240, DropDownStyle = ComboBoxStyle.DropDownList };
+        icon.Items.AddRange(["Automatic", "Star", "Home", "Music", "Camera", "Folder", "Web", "Clock"]);
+        icon.SelectedItem = entry.Icon;
+        var target = new TextBox { Width = 300, Text = entry.Target, ReadOnly = true, PlaceholderText = "Choose a Windows shortcut (.lnk)" };
         var file = Dashboard.Button("Choose...", () =>
         {
-            using var dialog = new OpenFileDialog { Title = "Choose an app or file" };
+            using var dialog = new OpenFileDialog
+            {
+                Title = "Choose a Windows shortcut",
+                Filter = "Shortcuts|*.lnk",
+                DereferenceLinks = false,
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Programs)
+            };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            if (target.Text == "" || name.Text == Path.GetFileNameWithoutExtension(target.Text)) name.Text = Path.GetFileNameWithoutExtension(dialog.FileName);
             target.Text = dialog.FileName;
-            if (name.Text.Length == 0) name.Text = Path.GetFileNameWithoutExtension(dialog.FileName);
         });
-        var caption = Caption("");
-        var chord = entry.Chord;
-        void Sync()
+        var choose = Row(target, file);
+        choose.Visible = entry.Kind == Kind.Shortcut;
+        type.SelectedIndexChanged += (_, _) =>
         {
             var k = (Kind)type.SelectedItem!;
-            file.Visible = k == Kind.File;
-            target.Visible = k is Kind.Website or Kind.File or Kind.Keystroke;
-            target.ReadOnly = k == Kind.Keystroke;
-            target.Text = k == Kind.Keystroke ? (chord == Keys.None ? "" : new KeysConverter().ConvertToString(chord)) : entry.Kind == k ? entry.Target : "";
-            if (name.Text is "" or "Volume" or "Play/Pause") name.Text = k == Kind.Volume ? "Volume" : k == Kind.PlayPause ? "Play/Pause" : "";
-            caption.Text = k switch { Kind.File => "Choose a file or enter a folder path", Kind.Keystroke => "Focus the field and press your shortcut", Kind.Website => "Website address including https://", Kind.Volume => "Turn to adjust the active output", _ => "Toggle system media playback" };
-        }
-        type.SelectedIndexChanged += (_, _) => Sync();
-        target.KeyDown += (_, e) =>
-        {
-            if (!target.ReadOnly) return;
-            e.SuppressKeyPress = true;
-            if (e.KeyCode is Keys.Menu or Keys.ControlKey or Keys.ShiftKey or Keys.LWin or Keys.RWin) return;
-            chord = e.KeyData; target.Text = new KeysConverter().ConvertToString(chord);
+            choose.Visible = k == Kind.Shortcut;
+            name.Text = k == entry.Kind ? entry.Name : k switch { Kind.PlayPause => "Play/Pause", Kind.Next => "Next track", Kind.Shortcut => Path.GetFileNameWithoutExtension(target.Text), _ => k.ToString() };
         };
         var save = Dashboard.Button("Save action", () =>
         {
             var k = (Kind)type.SelectedItem!;
-            string value = target.Text.Trim();
-            if (string.IsNullOrWhiteSpace(name.Text) || k == Kind.Keystroke && chord == Keys.None ||
-                k == Kind.Website && !Actions.Web(value) || k == Kind.File && !File.Exists(value) && !Directory.Exists(value))
+            if (string.IsNullOrWhiteSpace(name.Text) || k == Kind.Shortcut && !Actions.IsShortcut(target.Text))
             {
-                MessageBox.Show("Enter a name and a valid target."); return;
+                MessageBox.Show("Enter a name and a valid shortcut."); return;
             }
-            Result = entry with { Name = name.Text.Trim(), Kind = k, Target = k is Kind.File or Kind.Website ? value : "", Chord = k == Kind.Keystroke ? chord : Keys.None };
+            Result = entry with { Name = name.Text.Trim(), Kind = k, Target = k == Kind.Shortcut ? target.Text : "", Icon = (string?)icon.SelectedItem ?? "Automatic" };
             DialogResult = DialogResult.OK;
         });
-        body.Controls.AddRange([Caption("Action"), type, Caption("Display name"), name, caption, Row(target, file), Row(save, Dashboard.Button("Cancel", () => Close()))]);
-        Sync();
+        body.Controls.AddRange([Caption("Action"), type, choose, Caption("Wheel label"), name, Caption("Icon"), icon, Row(save, Dashboard.Button("Cancel", () => Close()))]);
     }
 }

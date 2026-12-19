@@ -8,7 +8,7 @@ Turn a Żabka Triki into a Bluetooth shortcut wheel for macOS and Windows. Hold 
 
 ## Install
 
-- **macOS 14+** - Open Triki-Dial-macOS.dmg, drag Triki Dial into Applications, eject the disk image and launch the installed copy. Allow Bluetooth. If you use keystrokes or Play/Pause, allow Triki Dial under System Settings > Privacy & Security > Accessibility and retry.
+- **macOS 14+** - Open Triki-Dial-macOS.dmg, drag Triki Dial into Applications, eject the disk image and launch the installed copy. Allow Bluetooth. Triki Dial requests Accessibility on launch for playback controls. Allow the installed copy in System Settings > Privacy & Security > Accessibility.
 - **Windows 10 2004+ or Windows 11, x64** - Run Triki-Dial-Windows-x64-Setup.exe. The installer includes .NET and uses the current user's profile. Allow Bluetooth if prompted.
 - The builds lack verified publisher signatures. macOS Gatekeeper or Windows SmartScreen may show a warning. The Mac app has an ad hoc signature and is not notarized. Compare the download against the release's SHA256SUMS.txt before installing.
 - Close Żappka or any other app connected to the cap. Press the center once to wake it and wait for the connected status. The app remembers the first Triki that supplies valid frames. Use **Forget** to change controllers.
@@ -17,24 +17,27 @@ Turn a Żabka Triki into a Bluetooth shortcut wheel for macOS and Windows. Hold 
 
 ## Make the wheel yours
 
-Choose **Add action**. Set a name and a target, save, then use the arrows to reorder. Turn past eight actions to reach the next page. Removing an action leaves the target file intact.
+The wheel has eight slots on one page. It starts with Volume, Play/Pause, Brightness, Next track, Previous and three shortcut slots. Select any slot to replace its action, label or icon. An empty slot opens the editor. Reorder slots with the arrows. Click assignments follow the slot when it moves. Clearing a slot clears its click assignments.
 
-| Action | Behavior |
+- **Mac** - Select Apple Shortcut, choose a workflow from the searchable Shortcuts library, then change its label or icon if desired. The picker uses the shortcut identifier so a rename will not silently switch it to another workflow. Use Open Shortcuts to create or edit automations. For example, create a shortcut that opens a dashboard URL, then select it here. Run it in Shortcuts first to resolve prompts.
+- **Windows** - Choose a local Windows shortcut (.lnk), label and optional icon. Use trusted links only.
+
+| Clicks with the wheel closed | Default action |
 | --- | --- |
-| Volume | Click once to enter. Turn clockwise to fill the ring or counterclockwise to empty it. The dial stops at 0% and 100%. Click to exit or leave it for four seconds. Set the step and timeout in the app settings. Fixed-level audio devices may require their own controls. |
-| Play/Pause | Send the system play/pause key to the active media session. |
-| App or file | Open an application, document or folder. |
-| Website | Open an HTTP or HTTPS address in the default browser. |
-| Keystroke | Record one combination. Switch to the program to control before opening the wheel. A focus change during selection cancels delivery. |
-| Apple Shortcut | On Mac, run an existing workflow by name. Test it first in Shortcuts to resolve prompts. |
+| 1 | Play or pause |
+| 2 | Next track |
+| 3 | Previous track |
+| 4 | Open Volume |
 
-The white dot follows the same turns as the shortcut wheel. With eight items and the default 30° per item, a 30° turn moves the dot one eighth of the circle in either mode. The volume ring starts at the current output level. The dot moves continuously while the sound changes in steps of 2% by default. At 100%, turn counterclockwise to lower the volume. At 0%, turn clockwise to raise it.
+Change any assignment under **Gestures**, including turning it off. The tray counts each click immediately. Triki waits 360 ms after release to distinguish one, two or three clicks. Four clicks trigger immediately. An open wheel always responds to one click. The idle rotation indicator follows your hand without changing volume or brightness. Disable the animation under Gestures.
+
+Volume and Brightness use the same pointer speed and direction as the wheel. The initial reading comes from the device. Turn clockwise to increase, counterclockwise to decrease. Click to finish or wait four seconds. The step and timeout are configurable. Mac brightness uses the main display's optional DisplayServices interface. Windows brightness requires an active WMI-capable display, typically a laptop panel. Some displays and fixed-level audio devices do not expose software controls.
 
 <img src="Docs/volume.png" alt="Circular volume dial, 42% full clockwise from the top" width="360">
 
-In **Gestures**, adjust the hold time, rotation sensitivity, direction and flip cancellation. Double-click and strong-click actions can run without opening the wheel. Both are off on fresh installs. Last impact measures a short acceleration peak in g around the click. The button reports only pressed or released, so hand movement influences this estimate. Use reversible shortcuts.
+The earlier wheel configuration remains stored separately. Version 1.2 starts with the new layout and click assignments, preserves device and tuning preferences and carries over up to three existing Mac Apple Shortcut actions.
 
-Rest releases Bluetooth after 15 idle minutes by default. The controller can keep advertising for several minutes before sleeping. Choose **Reconnect** during that interval or wake it with one press after sleep. The battery figure on Mac is a connection-time estimate that can change under load.
+Rest releases Bluetooth after 15 idle minutes by default. Choose **Reconnect** or wake Triki by pressing the center button once.
 
 ## Updates and privacy
 
@@ -42,7 +45,7 @@ The app stores settings and the remembered device locally. It checks the public 
 
 ## Development
 
-- Mac with Xcode and Swift - run `./test.sh`, `./build.sh install` and `open "$HOME/Applications/Triki Dial.app"`. Quit before rebuilding. `./package-mac.sh` builds an Intel and Apple silicon DMG. `./render.sh` renders examples. `./launch-test.sh` opens Calculator and closes it if the test started it.
+- Mac with Xcode and Swift - run `./test.sh`, `./build.sh install` and `open "$HOME/Applications/Triki Dial.app"`. Quit before rebuilding. `./package-mac.sh` builds an Intel and Apple silicon DMG. `./render.sh` renders examples. `./launch-test.sh` checks navigation, the local shortcut list, tray icons and available levels without changing them.
 - Windows with .NET 10 - run `dotnet build Windows`, then `dotnet run --project Windows -- --self-test`. The desktop workflow builds the standalone binary, packages it with Inno Setup 6, installs it, tests the installed executable and removes it.
 - To release, update VERSION and Docs/Release.md. The desktop workflow tests both packages on pull requests. A successful main build publishes the versioned installers and SHA-256 checksums, then deploys Site to GitHub Pages.
 

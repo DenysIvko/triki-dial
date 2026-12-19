@@ -24,7 +24,7 @@ internal sealed class Decoder
     }
 }
 
-internal enum Command { None, Open, Move, Select, Close, Double, Strong }
+internal enum Command { None, Open, Move, Select, Close, Clicks }
 internal sealed class Motion
 {
     public static int VisibleItems(int count, int index) => Math.Min(count - index / 8 * 8, 8);
@@ -36,6 +36,12 @@ internal sealed class Motion
     public int Steps { get; private set; }
     double pressAt, lastActivity, lastClick = -10, blockUntil, turnAfter, candidate, flipped;
     bool consumed;
+    double? previous;
+    int count;
+    public int Released { get; private set; }
+    public int Clicks { get; private set; }
+    public double Rotation { get; private set; }
+
     int changes;
     double angle;
     float prior, face, peak;
@@ -45,16 +51,31 @@ internal sealed class Motion
     public void Start(double now)
     {
         Active = true; lastActivity = now; angle = prior = 0; flipped = 0;
-        face = gravity.Z; lastClick = -10; consumed = Pressed;
+        face = gravity.Z; lastClick = -10; count = 0; consumed = Pressed;
     }
     public void Close(double now)
     {
-        Active = false; consumed = Pressed; blockUntil = now + .45; lastClick = -10;
+        Active = false; consumed = Pressed; blockUntil = now + .45; lastClick = -10; count = 0;
     }
 
     public Command Feed(Sample s, double now, Config config, bool volume)
     {
-        Travel = 0;
+        Rotation = Travel = 0;
+        Released = 0;
+        if (previous == null) blockUntil = now + .6;
+        if (previous.HasValue && now - previous.Value > .45)
+        {
+            var active = Active;
+            previous = now;
+            Pressed = false; prior = changes = 0; Close(now);
+            if (active) return Command.Close;
+        }
+        previous = now;
+        if (!Pressed && !s.Down && count > 0 && now - lastClick >= .36)
+        {
+            Clicks = count; count = 0;
+            return Command.Clicks;
+        }
         float impact = Math.Abs(s.Accel.Length() - 1);
         if (impact < .25f) gravity = Vector3.Lerp(gravity, Vector3.Normalize(s.Accel), .14f);
         if (s.Spin.Length() < 4 && impact < .08f) bias = Vector3.Lerp(bias, s.Spin, .025f);
@@ -71,9 +92,14 @@ internal sealed class Motion
                 double duration = candidate - pressAt;
                 if (Active) { Close(now); return duration < 1 ? Command.Select : Command.Close; }
                 if (duration >= config.Hold) { Start(now); return Command.Open; }
-                if (duration >= .6 || pressAt < blockUntil) { lastClick = -10; return Command.None; }
-                if (config.Strong != null && peak >= config.Threshold) { Close(now); return Command.Strong; }
-                if (config.Double != null && pressAt - lastClick < .42) { Close(now); return Command.Double; }
+                if (duration >= .6 || pressAt < blockUntil) { count = 0; return Command.None; }
+                if (pressAt - lastClick >= .36) count = 0;
+                Released = ++count;
+                if (count == 4)
+                {
+                    Clicks = count;
+                    Close(now); return Command.Clicks;
+                }
                 lastClick = now;
             }
         }
@@ -84,9 +110,8 @@ internal sealed class Motion
             if (!consumed && Active && now - pressAt >= 1) { Close(now); return Command.Close; }
             return Command.None;
         }
-        if (!Active) return Command.None;
-        if (now - lastActivity > (volume ? config.Timeout : 18)) { Close(now); return Command.Close; }
-        if (config.Flip && gravity.Z * face < -.4)
+        if (Active && now - lastActivity > (volume ? config.Timeout : 18)) { Close(now); return Command.Close; }
+        if (Active && config.Flip && gravity.Z * face < -.4)
         {
             if (flipped == 0) flipped = now;
             if (now - flipped > .24) { Close(now); return Command.Close; }
@@ -98,10 +123,12 @@ internal sealed class Motion
         if (now < turnAfter || Math.Abs(gravity.Z) < .42 || impact > .55 || Math.Abs(rate) < Math.Max(5, spin.Length() * .56))
         { prior = 0; return Command.None; }
         if (prior * rate <= 0) { prior = rate; turning = false; return Command.None; }
-        lastActivity = now;
-        Travel = (rate + (turning ? 0 : prior)) / (52d * config.Degrees);
-        angle += Travel;
+        Rotation = (rate + (turning ? 0 : prior)) / (52d * config.Degrees);
         prior = rate; turning = true;
+        if (!Active) return Command.None;
+        lastActivity = now;
+        Travel = Rotation;
+        angle += Travel;
         if (Math.Abs(angle) < .68) return Command.None;
         Steps = (int)Math.Round(angle); angle -= Steps;
         return Command.Move;
