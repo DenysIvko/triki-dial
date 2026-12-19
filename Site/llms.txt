@@ -1,0 +1,16 @@
+# Triki Dial
+
+> Bezpłatna aplikacja na macOS i Windows, która zmienia kontroler Bluetooth LE Triki z Żabki w pokrętło do sterowania komputerem. Niezależny projekt Denysa Ivko (Kivdra), bez powiązań z Żabką.
+
+## Aplikacja
+
+- [Triki Dial](https://triki.kivdra.com/): opis, wymagania systemowe i instalatory.
+- [Instrukcja w Markdown](https://triki.kivdra.com/index.md): pierwsze połączenie, koło skrótów, głośność i rozwiązywanie problemów.
+- [Demo koła skrótów](https://triki.kivdra.com/#demo): symulacja w przeglądarce bez dostępu do Bluetooth i dźwięku komputera.
+- [Najnowsze wydanie](https://github.com/DenysIvko/triki-dial/releases/latest): instalatory macOS i Windows oraz sumy SHA-256.
+
+## Źródła
+
+- [Kod i dokumentacja po angielsku](https://github.com/DenysIvko/triki-dial): obsługiwane akcje, uprawnienia i protokół Bluetooth.
+- [Triki od Żabki](https://triki.zabka.pl/): oryginalny kontroler do Żappki.
+- [Autor i kontakt](https://kivdra.com/about/): Denys Ivko.

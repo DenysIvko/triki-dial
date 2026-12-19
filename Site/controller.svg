@@ -40,6 +40,7 @@
     </g>
     <path id="mark" d="M-112 -27H-42Q0 -27 0 15V95M25 -86H118" stroke-width="63" stroke-linecap="round"/>
     <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="10"/></filter>
+    <clipPath id="cap-face"><circle r="212"/></clipPath>
     <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="3" stitchTiles="stitch"/></filter>
   </defs>
   <g transform="translate(312 242) rotate(-23)">
@@ -59,7 +60,7 @@
         <use href="#mark" stroke="white" opacity=".76" transform="translate(0 3)"/>
         <use href="#mark" stroke="#392c44"/>
       </g>
-      <circle r="212" filter="url(#grain)" opacity=".085"/>
+      <circle r="212" clip-path="url(#cap-face)" filter="url(#grain)" opacity=".085"/>
     </g>
   </g>
 </svg>

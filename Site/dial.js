@@ -27,7 +27,7 @@ function draw(message) {
   dial.classList.toggle('volume', mode);
   const angle = mode ? level * 3.6 : 360 * index / items.length;
   el('pointer').style.transform = 'rotate(' + angle + 'deg)';
-  el('pointer').hidden = mode && level === 0;
+  el('pointer').hidden = false;
   el('ring').style.setProperty('--fill', angle + 'deg');
   el('instructions').textContent = mode ? 'Przeciągnij pierścień' : 'Wypróbuj koło';
   el('prev').setAttribute('aria-label', mode ? 'Ścisz' : 'Obróć w lewo');
