@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="pl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Triki Dial - Żabka Triki shortcuts for macOS and Windows</title>
-  <meta name="description" content="Use your Żabka Triki controller as a Bluetooth remote for your computer. Turn to control volume, launch apps and run shortcuts on Mac and Windows.">
+  <title>Triki Dial - Triki z Żabki na macOS i Windows</title>
+  <meta name="description" content="Zamień kontroler Triki z Żabki w pilota do komputera. Steruj muzyką, otwieraj aplikacje i uruchamiaj skróty na macOS i Windows.">
   <link rel="canonical" href="https://triki.kivdra.com/">
   <link rel="icon" href="icon.png">
   <link rel="preload" as="font" href="fonts/sora.woff2" crossorigin>
@@ -13,13 +13,13 @@
 </head>
 <body>
   <header class="wrap">
-    <nav aria-label="Main">
+    <nav aria-label="Główna nawigacja">
       <a class="brand" href="./">
         <svg aria-hidden="true" viewBox="0 0 42 36"><path d="M5 15h8q7 0 7 7v9M25 5h11"/></svg>
         Triki Dial
       </a>
-      <a href="#demo">Try it</a><a href="#setup">Setup</a>
-      <a href="https://kivdra.com/about/">About</a>
+      <a href="#demo">Wypróbuj</a><a href="#setup">Instalacja</a>
+      <a href="https://kivdra.com/about/?lang=pl">O mnie</a>
       <a class="source" href="https://github.com/DenysIvko/triki-dial">GitHub ↗</a>
     </nav>
   </header>
@@ -27,36 +27,36 @@
     <section class="intro">
       <div class="hero wrap">
         <div class="copy">
-          <p class="eyebrow">FOR THE ŻABKA TRIKI CONTROLLER</p>
-          <h1>Your <em>Triki.</em><br>Now on desktop.</h1>
-          <p class="lead">Turn the little controller from Żappka into a Bluetooth remote for your computer. Launch apps, play music and turn up the volume with a twist.</p>
+          <p class="eyebrow">PILOT BLUETOOTH DO MACA I PC</p>
+          <h1><em>Triki</em> z Żabki<br>na komputerze.</h1>
+          <p class="lead">Zamień kontroler z Żappki w pilota do komputera. Obracaj kapsel, żeby sterować muzyką, wybierać aplikacje i uruchamiać skróty.</p>
           <div class="downloads">
             <a href="https://github.com/DenysIvko/triki-dial/releases/latest/download/Triki-Dial-macOS.dmg">
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M1 20h22M12 8v6m-3-3 3 3 3-3"/></svg>
-              <span>Get for macOS<small>Apple silicon &amp; Intel · DMG</small></span>
+              <span>Pobierz na macOS<small>Apple silicon i Intel · DMG</small></span>
             </a>
             <a href="https://github.com/DenysIvko/triki-dial/releases/latest/download/Triki-Dial-Windows-x64-Setup.exe">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M2 4l9-1v8H2zm11-1.3L22 1v10h-9zM2 13h9v8l-9-1zm11 0h9v10l-9-1.7z"/></svg>
-              <span>Get for Windows<small>Windows 10/11 · x64 EXE</small></span>
+              <span>Pobierz na Windows<small>Windows 10/11 · x64 EXE</small></span>
             </a>
           </div>
-          <p class="fine">Free · No account needed · <a href="https://github.com/DenysIvko/triki-dial/releases/latest">Release notes &amp; checksums</a></p>
+          <p class="fine">Za darmo · Bez konta · <a href="https://github.com/DenysIvko/triki-dial/releases/latest">Lista zmian i sumy kontrolne</a></p>
         </div>
         <div class="product">
-          <img src="controller.svg" width="640" height="580" alt="Illustration of the silver Żabka Triki bottle cap controller">
-          <a href="https://triki.zabka.pl/">See the original Żabka Triki ↗</a>
+          <img src="controller.svg" width="640" height="580" alt="Srebrny kontroler Triki z Żabki w kształcie kapsla">
+          <a href="https://triki.zabka.pl/">Zobacz Triki na stronie Żabki ↗</a>
         </div>
       </div>
     </section>
     <section id="demo" class="wrap">
       <div class="try">
-        <p class="eyebrow">INTERACTIVE DEMO</p>
-        <h2>Hold. Turn.<br><em>Click.</em></h2>
-        <p class="lead">Hold the cap for one second to open the wheel. Release, turn to choose a shortcut and click to run it.</p>
-        <p>Try it here. Click Volume in the center, then drag the ring clockwise to fill it or counterclockwise to reach zero. The demo leaves your computer's volume alone.</p>
+        <p class="eyebrow">INTERAKTYWNE DEMO</p>
+        <h2>Przytrzymaj.<br>Obróć. <em>Kliknij.</em></h2>
+        <p class="lead">Przytrzymaj przycisk przez sekundę, aby otworzyć koło skrótów. Puść, obróć kapsel i kliknij wybraną akcję.</p>
+        <p>Kliknij „Głośność” na środku koła. Przeciągnij pierścień w prawo, żeby podgłośnić, lub w lewo, żeby ściszyć do zera. Demo nie zmienia głośności komputera.</p>
       </div>
       <div class="demo">
-        <div class="dial" tabindex="0" role="group" aria-label="Interactive demo. Use arrow keys to turn, Enter to click.">
+        <div class="dial" tabindex="0" role="group" aria-label="Koło skrótów. Użyj strzałek w lewo i w prawo, a następnie naciśnij Enter.">
           <div class="ticks"></div>
           <div id="pointer"></div>
           <div id="ring" aria-hidden="true"></div>
@@ -66,26 +66,26 @@
             <span id="counter"></span><strong id="selection"></strong><span id="hint"></span>
           </button>
         </div>
-        <div class="controls"><button id="prev" aria-label="Turn left"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 9"/></svg></button><span id="instructions">Try the wheel</span><button id="next" aria-label="Turn right"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4v6h-6M21 10a9 9 0 1 0-2 9"/></svg></button></div>
+        <div class="controls"><button id="prev" aria-label="Obróć w lewo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 9"/></svg></button><span id="instructions">Wypróbuj koło</span><button id="next" aria-label="Obróć w prawo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4v6h-6M21 10a9 9 0 1 0-2 9"/></svg></button></div>
       </div>
     </section>
     <section id="setup">
       <div class="wrap">
-        <h2>Set up your Triki</h2>
+        <h2>Jak zacząć?</h2>
         <div class="steps">
-          <article><b>01</b><h3>Install Triki Dial</h3><p>On macOS 14 or later, drag the app into Applications. On Windows 10 (2004 or later) or 11, run Setup. Both builds lack verified publisher signatures. Check the release checksum before installing.</p></article>
-          <article><b>02</b><h3>Wake the cap</h3><p>Close Żappka, allow Bluetooth and press the middle of Triki once. The app finds the controller directly, even when it doesn't appear in your Bluetooth list.</p></article>
-          <article><b>03</b><h3>Pick your shortcuts</h3><p>Choose Edit wheel in the menu bar or system tray. Add programs, websites and key combinations. On Mac, you can also run Apple Shortcuts.</p></article>
+          <article><b>01</b><h3>Zainstaluj Triki Dial</h3><p>Na Macu z macOS 14 lub nowszym przeciągnij aplikację do folderu Aplikacje. W Windows 10 (od wersji 2004) lub 11 uruchom instalator. Wydawca nie jest zweryfikowany. Przed instalacją sprawdź sumę kontrolną pliku.</p></article>
+          <article><b>02</b><h3>Obudź kontroler</h3><p>Zamknij Żappkę, zezwól na dostęp do Bluetooth i naciśnij środek kapsla. Triki Dial wykryje kontroler, nawet jeśli nie widać go na liście urządzeń Bluetooth.</p></article>
+          <article><b>03</b><h3>Dodaj skróty</h3><p>Na pasku menu lub w zasobniku systemowym wybierz „Edytuj koło”. Dodaj aplikacje, strony i kombinacje klawiszy. Na Macu możesz też korzystać z aplikacji Skróty.</p></article>
         </div>
       </div>
     </section>
     <section id="tips" class="wrap">
-      <h2>Quick answers</h2>
-      <details><summary>How do I control music?</summary><p>Choose Play/Pause to toggle playback. Choose Volume. Turn clockwise to fill the ring and counterclockwise to lower the volume to zero. Click to finish or wait four seconds. You can adjust the timeout and step size. On a Mac, media keys may require Accessibility access.</p></details>
-      <details><summary>How do I cancel or reconnect?</summary><p>Hold again for a second to close the wheel. The default idle period is 15 minutes to save battery. Press once to wake the cap, or choose Reconnect if it's still going to sleep.</p></details>
-      <details><summary>What stays on my computer?</summary><p>Your controller data, gestures and shortcuts stay local. The app checks GitHub for new releases once a day. You can disable these checks in settings.</p></details>
+      <h2>Częste pytania</h2>
+      <details><summary>Jak sterować muzyką?</summary><p>Wybierz „Odtwórz/pauza”, aby włączyć lub wstrzymać odtwarzanie. W trybie „Głośność” obracaj kapsel w prawo, żeby wypełnić pierścień, lub w lewo, żeby ściszyć do zera. Kliknij, aby zakończyć, albo odczekaj cztery sekundy. W ustawieniach możesz zmienić ten czas i wielkość kroku. Na Macu sterowanie odtwarzaniem może wymagać zgody w ustawieniach dostępności.</p></details>
+      <details><summary>Jak zamknąć koło lub ponownie połączyć Triki?</summary><p>Przytrzymaj przycisk przez sekundę, aby zamknąć koło. Domyślnie po 15 minutach bezczynności aplikacja rozłącza się z kontrolerem, żeby oszczędzać baterię. Naciśnij przycisk, aby go obudzić, lub wybierz „Połącz ponownie”.</p></details>
+      <details><summary>Gdzie są przechowywane moje dane?</summary><p>Dane z kontrolera, gesty i skróty pozostają na komputerze. Aplikacja raz dziennie sprawdza w serwisie GitHub, czy jest dostępna nowa wersja. Możesz to wyłączyć w ustawieniach.</p></details>
     </section>
   </main>
-  <footer class="wrap"><span>Triki Dial is an independent project by <a href="https://kivdra.com/">Kivdra</a>. It is unaffiliated with Żabka.</span><a href="https://github.com/DenysIvko/triki-dial/issues">Report an issue ↗</a></footer>
+  <footer class="wrap"><span>Triki Dial to niezależny projekt <a href="https://kivdra.com/?lang=pl">Kivdra</a>. Nie jest powiązany z Żabką.</span><a href="https://github.com/DenysIvko/triki-dial/issues">Zgłoś problem ↗</a></footer>
 </body>
 </html>

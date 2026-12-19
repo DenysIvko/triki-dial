@@ -21,14 +21,14 @@ final class Controller: ObservableObject {
             if input.showing { dismiss() }
         }
     }
-    @Published var status = "Starting Bluetooth"
+    @Published var status = "Uruchamianie Bluetooth"
     @Published var battery = ""
     @Published var firmware = ""
     @Published var connected = false
     @Published var paused = false
     let options = AppOptions()
     private var adjusting = false
-    @Published var recent = "Ready"
+    @Published var recent = "Gotowe"
     @Published var focus = 0
     @Published var editing: Action? {
         didSet { dismiss() }
@@ -162,7 +162,7 @@ final class Controller: ObservableObject {
             state.actions = actions
             state.held = input.pressed
             state.fraction = 0
-            recent = "Wheel open"
+            recent = "Koło skrótów"
             hud.show(.wheel)
             if prefs.feedback && connected { radio.blink() }
         case .move(let steps):
@@ -171,23 +171,23 @@ final class Controller: ObservableObject {
                 return
             }
             state.index = ((state.index + steps) % actions.count + actions.count) % actions.count
-            recent = "\(steps > 0 ? "↻" : "↺")  \(actions[state.index].name)"
+            recent = "\(steps > 0 ? "↻" : "↺")  \(actions[state.index].displayName)"
             trace("position \(state.index + 1)")
         case .cancel:
-            recent = adjusting ? "Volume set" : "Cancelled"
+            recent = adjusting ? "Ustawiono głośność" : "Anulowano"
             adjusting = false
             hud.hide()
         case .select:
             if adjusting {
                 dismiss()
-                recent = "Volume set"
+                recent = "Ustawiono głośność"
                 return
             }
             let action = state.actions[state.index]
             if action.kind == .key
                 && targetPID != NSWorkspace.shared.frontmostApplication?.processIdentifier
             {
-                hud.toast("Active app changed. Try again.", icon: "exclamationmark.triangle")
+                hud.toast("Zmieniono aktywną aplikację. Spróbuj ponownie.", icon: "exclamationmark.triangle")
                 return
             }
             perform(action)
@@ -200,11 +200,11 @@ final class Controller: ObservableObject {
     private func adjust(_ steps: Int) {
         guard let level = Media.volume(steps: steps, percent: prefs.volumeStep ?? 2) else {
             dismiss()
-            hud.toast("This output has no software volume control", icon: "speaker.slash")
+            hud.toast("To urządzenie nie obsługuje regulacji głośności", icon: "speaker.slash")
             return
         }
         let value = Int((level * 100).rounded())
-        recent = "Volume · \(value)%"
+        recent = "Głośność · \(value)%"
         hud.show(.volume(value))
     }
 
@@ -216,11 +216,11 @@ final class Controller: ObservableObject {
             return
         }
         hud.hide()
-        recent = "Running \(action.name)"
+        recent = "Uruchamianie „\(action.displayName)”"
         action.run { [weak self] error in
             guard let self else { return }
             trace(error == nil ? "Action dispatched" : "Action failed")
-            self.recent = error ?? action.name
+            self.recent = error ?? action.displayName
             if !self.input.showing {
                 self.hud.toast(
                     self.recent, icon: error == nil ? "checkmark.circle.fill" : "exclamationmark.triangle",

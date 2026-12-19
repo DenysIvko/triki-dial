@@ -58,28 +58,28 @@ struct Editor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Wheel action").font(.title2.bold()).foregroundStyle(lilac)
-            Picker("Type", selection: $action.kind) {
-                ForEach(Kind.allCases, id: \.self) { Text($0.rawValue) }
+            Text("Akcja na kole").font(.title2.bold()).foregroundStyle(lilac)
+            Picker("Typ", selection: $action.kind) {
+                ForEach(Kind.allCases, id: \.self) { Text($0.title) }
             }
             .pickerStyle(.menu)
             .onChange(of: action.kind) {
                 stopListening()
-                if action.name.isEmpty || ["Volume", "Play/Pause"].contains(action.name) {
-                    action.name = [.volume, .play].contains(action.kind) ? action.kind.rawValue : ""
+                if action.name.isEmpty || [Kind.volume.title, Kind.play.title].contains(action.name) {
+                    action.name = [.volume, .play].contains(action.kind) ? action.kind.title : ""
                 }
                 action.target = ""
                 action.chord = nil
             }
-            TextField("Display name", text: $action.name).textFieldStyle(.roundedBorder)
+            TextField("Nazwa na kole", text: $action.name).textFieldStyle(.roundedBorder)
             Group {
                 switch action.kind {
                 case .volume, .play:
                     Label(action.detail, systemImage: action.kind.icon)
                 case .file:
                     HStack {
-                        Button("Choose...") { pickFile() }
-                        Text(action.target.isEmpty ? "Select an app, document or folder" : action.target)
+                        Button("Wybierz...") { pickFile() }
+                        Text(action.target.isEmpty ? "Wybierz aplikację, dokument lub folder" : action.target)
                             .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     }
                 case .web:
@@ -87,18 +87,18 @@ struct Editor: View {
                 case .key:
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Button(monitor == nil ? "Record keys" : "Listening... Esc to stop") { record() }
+                            Button(monitor == nil ? "Nagraj skrót" : "Naciśnij klawisze, Esc kończy") { record() }
                             Text(action.chord?.display ?? "").font(.title3.bold())
                         }
                         Text(
-                            "Sends keys to the frontmost app. Allow Triki Dial in Privacy & Security > Accessibility when prompted."
+                            "Skrót trafia do aktywnej aplikacji. Jeśli pojawi się monit, zezwól na dostęp w sekcji Prywatność i ochrona > Dostępność."
                         ).foregroundStyle(.secondary)
                     }
                 case .shortcut:
                     VStack(alignment: .leading) {
                         HStack {
-                            TextField("Exact shortcut name", text: $action.target).textFieldStyle(.roundedBorder)
-                            Menu("Choose") {
+                            TextField("Dokładna nazwa skrótu", text: $action.target).textFieldStyle(.roundedBorder)
+                            Menu("Wybierz") {
                                 ForEach(shortcuts, id: \.self) { name in
                                     Button(name) {
                                         action.target = name
@@ -107,14 +107,14 @@ struct Editor: View {
                                 }
                             }.fixedSize().disabled(shortcuts.isEmpty)
                         }
-                        Text("Build multi-step tasks in Apple's Shortcuts app.").foregroundStyle(.secondary)
+                        Text("Utwórz zadanie w aplikacji Skróty na Macu.").foregroundStyle(.secondary)
                     }.onAppear { loadShortcuts() }
                 }
             }.frame(minHeight: 55, alignment: .topLeading)
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save action") {
+                Button("Anuluj") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Zapisz akcję") {
                     save(action)
                     dismiss()
                 }
@@ -131,13 +131,13 @@ struct Readings: View {
     @ObservedObject var meter: Meter
     var body: some View {
         HStack(spacing: 0) {
-            measurement("STREAM", "\(meter.hz) Hz")
+            measurement("DANE", "\(meter.hz) Hz")
             Divider().frame(height: 30)
-            measurement("HOLD", String(format: "%.1f s", meter.held))
+            measurement("CZAS KLIKU", String(format: "%.1f s", locale: Locale(identifier: "pl_PL"), meter.held))
             Divider().frame(height: 30)
-            measurement("TURN", String(format: "%.0f°/s", meter.turn))
+            measurement("OBRÓT", String(format: "%.0f°/s", meter.turn))
             Divider().frame(height: 30)
-            measurement("LAST IMPACT", String(format: "%.2f g", meter.impact))
+            measurement("WSTRZĄS", String(format: "%.2f g", locale: Locale(identifier: "pl_PL"), meter.impact))
         }.padding(.vertical, 13).background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 15))
     }
 
@@ -194,7 +194,7 @@ struct SettingsView: View {
                     Spacer()
                     if !model.battery.isEmpty {
                         Label("≈" + model.battery, systemImage: batterySymbol).monospacedDigit()
-                            .help("Estimate reported by Triki on connection. Values can change under load.")
+                            .help("Odczyt baterii przy połączeniu. Poziom może się zmieniać pod obciążeniem.")
                     }
                 }.frame(height: 24)
                 Spacer()
@@ -209,10 +209,10 @@ struct SettingsView: View {
                     model.connected
                         ? model.recent
                         : model.paused
-                            ? "Connect to use your controller"
-                            : model.status.hasPrefix("Resting")
-                                ? "Press after sleep or choose Reconnect now"
-                                : "Press the center of Triki once to wake it"
+                            ? "Połącz się z kontrolerem"
+                            : model.radio.resting
+                                ? "Naciśnij Triki lub wybierz „Połącz ponownie”"
+                                : "Naciśnij środek Triki, aby go obudzić"
                 )
                 .font(.system(size: 14, weight: .medium)).lineLimit(1)
                 .foregroundStyle(model.connected ? lilac : .white).padding(.bottom, 14)
@@ -232,15 +232,15 @@ struct SettingsView: View {
                             topLeadingRadius: 7, bottomLeadingRadius: 7,
                             bottomTrailingRadius: 25, topTrailingRadius: 25))
                     Spacer()
-                    Text("For Żabka Triki").font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                    Text("Triki z Żabki").font(.callout.weight(.medium)).foregroundStyle(.secondary)
                     Spacer()
                     OptionsButton(options: model.options)
                 }
-                Picker("Settings", selection: $tab) {
-                    Text("Wheel").tag(0)
-                    Text("Gestures").tag(1)
-                    Text("Device").tag(2)
-                    Text("App").tag(3)
+                Picker("Ustawienia", selection: $tab) {
+                    Text("Koło").tag(0)
+                    Text("Gesty").tag(1)
+                    Text("Urządzenie").tag(2)
+                    Text("Aplikacja").tag(3)
                 }.labelsHidden().pickerStyle(.segmented)
                 if tab == 0 { list }
                 if tab == 1 { gestures }
@@ -249,7 +249,7 @@ struct SettingsView: View {
                 Spacer(minLength: 0)
                 Divider()
                 Text(
-                    "Hold for \(model.prefs.hold, specifier:"%g") s, release, then turn and click.\nHold for 1 s with the wheel open to cancel."
+                    "Przytrzymaj przez \(model.prefs.hold, specifier:"%g") s, puść, obróć i kliknij.\nPrzytrzymaj ponownie przez 1 s, aby anulować."
                 ).foregroundStyle(.secondary).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
             }.padding(24).frame(width: 402)
         }
@@ -258,7 +258,7 @@ struct SettingsView: View {
         .tint(lilac)
         .environment(\.colorScheme, .dark)
         .sheet(item: $model.editing) { draft in
-            Editor(action: draft) { result in
+            Editor(action: draft.forEditing) { result in
                 if let index = actions.firstIndex(where: { $0.id == result.id }) {
                     model.prefs.actions[index] = result
                     model.focus = index
@@ -269,18 +269,18 @@ struct SettingsView: View {
             }
         }
         .alert(
-            "Remove \(deleting?.name ?? "") from the wheel?",
+            "Usunąć „\(deleting?.displayName ?? "")” z koła?",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             presenting: deleting
         ) { action in
-            Button("Remove", role: .destructive) {
+            Button("Usuń", role: .destructive) {
                 guard actions.count > 1 else { return }
                 if model.prefs.strongID == action.id { model.prefs.strongID = nil }
                 if model.prefs.doubleID == action.id { model.prefs.doubleID = nil }
                 model.focus = max(0, focused - 1)
                 model.prefs.actions.removeAll { $0.id == action.id }
             }
-            Button("Cancel", role: .cancel) {}
+            Button("Anuluj", role: .cancel) {}
         }
     }
 
@@ -292,12 +292,12 @@ struct SettingsView: View {
     private var list: some View {
         VStack(spacing: 12) {
             HStack {
-                Text("Actions").font(.headline)
+                Text("Akcje").font(.headline)
                 Spacer()
                 Button {
                     model.editing = Action(name: "")
                 } label: {
-                    Label("Add action", systemImage: "plus")
+                    Label("Dodaj akcję", systemImage: "plus")
                 }
                 .buttonStyle(.borderedProminent).tint(Color(red: 0.44, green: 0.25, blue: 0.82))
             }
@@ -309,10 +309,10 @@ struct SettingsView: View {
                                 Text("\(index+1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 18)
                                 ActionIcon(action: action, size: 32)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(action.name).fontWeight(.medium)
+                                    Text(action.displayName).fontWeight(.medium)
                                     Text(
                                         action.kind == .file && action.target.hasSuffix(".app")
-                                            ? "Open app" : action.detail
+                                            ? "Otwórz aplikację" : action.detail
                                     )
                                     .foregroundStyle(.secondary).font(.caption)
                                 }.lineLimit(1)
@@ -322,7 +322,7 @@ struct SettingsView: View {
                                     model.editing = action
                                 } label: {
                                     Image(systemName: "pencil").frame(width: 25, height: 25)
-                                }.buttonStyle(.borderless).help("Edit action")
+                                }.buttonStyle(.borderless).help("Edytuj akcję")
                             }
                             .padding(.horizontal, 9).frame(height: 46)
                             .background(
@@ -339,19 +339,19 @@ struct SettingsView: View {
                     move(-1)
                 } label: {
                     Image(systemName: "chevron.up")
-                }.disabled(focused == 0).help("Move up")
+                }.disabled(focused == 0).help("Przenieś w górę")
                 Button {
                     move(1)
                 } label: {
                     Image(systemName: "chevron.down")
-                }.disabled(focused == actions.count - 1).help("Move down")
+                }.disabled(focused == actions.count - 1).help("Przenieś w dół")
                 Button {
                     deleting = actions[focused]
                 } label: {
                     Image(systemName: "trash")
-                }.disabled(actions.count == 1).help("Remove from wheel")
+                }.disabled(actions.count == 1).help("Usuń z koła")
                 Spacer()
-                Button("Edit action") { model.editing = actions[focused] }
+                Button("Edytuj akcję") { model.editing = actions[focused] }
             }
         }
     }
@@ -364,33 +364,33 @@ struct SettingsView: View {
 
     private func bindingPicker(_ label: String, _ selection: Binding<UUID?>) -> some View {
         Picker(label, selection: selection) {
-            Text("Off").tag(UUID?.none)
-            ForEach(actions) { action in Text(action.name).tag(Optional(action.id)) }
+            Text("Wyłączone").tag(UUID?.none)
+            ForEach(actions) { action in Text(action.displayName).tag(Optional(action.id)) }
         }
     }
 
     private var gestures: some View {
         VStack(alignment: .leading, spacing: 11) {
-            Text("Wheel controls").font(.headline)
-            LabeledContent("Hold to open") {
+            Text("Sterowanie kołem").font(.headline)
+            LabeledContent("Czas przytrzymania") {
                 Stepper("\(model.prefs.hold, specifier:"%g") s", value: $model.prefs.hold, in: 1...5, step: 0.5)
             }
-            LabeledContent("Turn per item") {
+            LabeledContent("Obrót o jedną pozycję") {
                 Stepper("\(model.prefs.step, specifier:"%.0f")°", value: $model.prefs.step, in: 10...60, step: 5)
             }
-            Toggle("Reverse rotation", isOn: $model.prefs.reverse)
-            Toggle("Flip the controller to cancel", isOn: $model.prefs.flipToCancel)
+            Toggle("Odwróć kierunek obrotu", isOn: $model.prefs.reverse)
+            Toggle("Odwróć kontroler, aby anulować", isOn: $model.prefs.flipToCancel)
             Divider()
-            Text("When the wheel is closed").font(.headline)
-            bindingPicker("Double-click", $model.prefs.doubleID)
-            bindingPicker("Strong click", $model.prefs.strongID)
-            LabeledContent("Impact threshold") {
+            Text("Gdy koło jest zamknięte").font(.headline)
+            bindingPicker("Podwójne kliknięcie", $model.prefs.doubleID)
+            bindingPicker("Mocne kliknięcie", $model.prefs.strongID)
+            LabeledContent("Próg wstrząsu") {
                 Stepper(
                     "\(model.prefs.impactThreshold, specifier:"%.1f") g", value: $model.prefs.impactThreshold,
                     in: 0.1...4.0, step: 0.1)
             }
             Text(
-                "Impact estimates motion during a click. Compare soft and sharp clicks before assigning an action. Strong clicks take priority."
+                "Wstrząs to ruch przy kliknięciu. Porównaj odczyty przy lekkim i mocnym kliknięciu. Mocne kliknięcie ma pierwszeństwo."
             ).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -398,35 +398,36 @@ struct SettingsView: View {
     private var device: some View {
         VStack(alignment: .leading, spacing: 15) {
             Text("Bluetooth LE").font(.headline)
-            LabeledContent("Firmware", value: model.firmware.isEmpty ? "Unknown" : model.firmware)
+            LabeledContent("Oprogramowanie", value: model.firmware.isEmpty ? "Nieznane" : model.firmware)
             HStack {
-                Button(model.paused ? "Connect" : "Disconnect") { model.togglePause() }
-                Button("Blink LED") { model.radio.blink() }.disabled(!model.connected)
+                Button(model.paused ? "Połącz" : "Rozłącz") { model.togglePause() }
+                Button("Mignij diodą") { model.radio.blink() }.disabled(!model.connected)
                 Spacer()
-                Button("Forget") {
+                Button("Zapomnij") {
                     model.paused = true
                     model.radio.pause(true, forget: true)
                 }
             }
-            Toggle("Blink when the wheel opens", isOn: $model.prefs.feedback)
-            Picker("Rest after inactivity", selection: $model.prefs.sleepMinutes) {
+            Toggle("Mignięcie diody po otwarciu koła", isOn: $model.prefs.feedback)
+            Picker("Uśpij po", selection: $model.prefs.sleepMinutes) {
                 ForEach([5, 15, 30, 60], id: \.self) { Text("\($0) min") }
-                Text("Never").tag(0)
+                Text("Nigdy").tag(0)
             }
             Text(
-                "Rest saves battery. During the first few minutes, use Reconnect to wake immediately. After that, press Triki once and wait for the connection."
+                "Po uśpieniu wybierz „Połącz ponownie”. Jeśli minęło kilka minut, najpierw naciśnij Triki."
             ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button("Reconnect now") {
+            Button("Połącz ponownie") {
                 model.paused = false
                 model.radio.pause(false)
             }
             Divider()
-            Text("Permissions").font(.headline)
+            Text("Uprawnienia").font(.headline)
             HStack {
                 Button("Bluetooth") { privacy("Bluetooth") }
-                Button("Accessibility") { privacy("Accessibility") }
+                Button("Dostępność") { privacy("Accessibility") }
             }
-            Text("Keystrokes and Play/Pause may need Accessibility.").font(.callout).foregroundStyle(.secondary)
+            Text("Zezwól na obsługę skrótów i muzyki w Dostępności.").font(.callout)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -441,7 +442,7 @@ struct OptionsButton: View {
     @ObservedObject var options: AppOptions
     var body: some View {
         if options.newer {
-            Button("Download update") { options.download() }
+            Button("Pobierz") { options.download() }
         } else {
             Text(options.updateNote.isEmpty ? "v" + options.version : options.updateNote)
                 .font(.caption).foregroundStyle(.secondary)
@@ -456,27 +457,29 @@ struct AppPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Text("Volume mode").font(.headline)
+            Text("Regulacja głośności").font(.headline)
             Stepper(
-                "Close after \(model.prefs.volumeTimeout ?? 4) s",
+                "Zamknij po \(model.prefs.volumeTimeout ?? 4) s",
                 value: Binding(get: { model.prefs.volumeTimeout ?? 4 }, set: { model.prefs.volumeTimeout = $0 }),
                 in: 2...10)
             Stepper(
-                "Adjust by \(model.prefs.volumeStep ?? 2)% per step",
+                "Krok regulacji \(model.prefs.volumeStep ?? 2)%",
                 value: Binding(get: { model.prefs.volumeStep ?? 2 }, set: { model.prefs.volumeStep = $0 }),
                 in: 1...5)
-            Text("Select Volume, then turn to adjust. Click to finish or wait for the control to close.")
-                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(
+                "Wybierz „Głośność” i obracaj kontroler. Kliknij, aby zakończyć, lub poczekaj na zamknięcie koła."
+            )
+            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
-            Toggle("Open at login", isOn: Binding(get: { options.login }, set: { options.setLogin($0) }))
+            Toggle("Otwieraj po zalogowaniu", isOn: Binding(get: { options.login }, set: { options.setLogin($0) }))
             if !options.loginNote.isEmpty {
                 Button(options.loginNote) { SMAppService.openSystemSettingsLoginItems() }
             }
-            Toggle("Check GitHub daily for updates", isOn: $dailyChecks)
-            Button("Check for updates") { options.check() }
+            Toggle("Codziennie sprawdzaj aktualizacje", isOn: $dailyChecks)
+            Button("Sprawdź aktualizacje") { options.check() }
             Link(
-                "Releases and installation guide",
-                destination: URL(string: "https://github.com/DenysIvko/triki-dial#install")!)
+                "Instrukcja instalacji",
+                destination: URL(string: "https://triki.kivdra.com/#setup")!)
         }.onAppear { options.refresh() }
     }
 }
