@@ -1,0 +1,231 @@
+import AppKit
+import SwiftUI
+import simd
+
+private var now: Double { ProcessInfo.processInfo.systemUptime }
+
+final class Meter: ObservableObject {
+    @Published var held = 0.0
+    @Published var turn = 0.0
+    @Published var impact = 0.0
+    @Published var hz = 0
+}
+
+final class Controller: ObservableObject {
+    let radio = Radio()
+    let hud = HUD()
+    let meter = Meter()
+    @Published var prefs = Preferences.load() {
+        didSet {
+            prefs.save()
+            if input.showing { dismiss() }
+        }
+    }
+    @Published var status = "Starting Bluetooth"
+    @Published var battery = ""
+    @Published var firmware = ""
+    @Published var connected = false
+    @Published var paused = false
+    let options = AppOptions()
+    private var adjusting = false
+    @Published var recent = "Ready"
+    @Published var focus = 0
+    @Published var editing: Action? {
+        didSet { dismiss() }
+    }
+    weak var settingsWindow: NSWindow?
+    var statusChanged: (() -> Void)?
+    private var input = Gestures()
+    private var lastMeter = 0.0
+    private var lastActive = now
+    private var measureFrom = now
+    private var count = 0
+    private var targetPID: pid_t?
+    private var suspended = Set<Notification.Name>()
+
+    func start() {
+        radio.onState = { [weak self] message, live in
+            guard let self else { return }
+            self.status = message
+            self.connected = live
+            self.lastActive = now
+            self.measureFrom = now
+            self.count = 0
+            if !live {
+                self.dismiss()
+                self.input = Gestures()
+                self.battery = ""
+                self.firmware = ""
+                self.meter.hz = 0
+                self.meter.held = 0
+                self.meter.turn = 0
+            }
+            self.statusChanged?()
+        }
+        radio.onDetails = { [weak self] name, value in
+            trace("\(name) \(value)")
+            if name == "Battery" { self?.battery = value }
+            if name == "Firmware" { self?.firmware = value }
+            self?.statusChanged?()
+        }
+        radio.onSamples = { [weak self] frames in self?.receive(frames) }
+        radio.start()
+        for (center, off, on) in [
+            (
+                NSWorkspace.shared.notificationCenter, NSWorkspace.screensDidSleepNotification,
+                NSWorkspace.screensDidWakeNotification
+            ),
+            (
+                DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked"),
+                Notification.Name("com.apple.screenIsUnlocked")
+            ),
+        ] {
+            center.addObserver(forName: off, object: nil, queue: .main) { [weak self] _ in
+                self?.suspend(true, reason: off)
+            }
+            center.addObserver(forName: on, object: nil, queue: .main) { [weak self] _ in
+                self?.suspend(false, reason: off)
+            }
+        }
+    }
+
+    private func suspend(_ value: Bool, reason: Notification.Name) {
+        let wasActive = suspended.isEmpty
+        if value { suspended.insert(reason) } else { suspended.remove(reason) }
+        if !paused && wasActive != suspended.isEmpty { radio.pause(!suspended.isEmpty) }
+    }
+
+    func togglePause() {
+        paused.toggle()
+        radio.pause(paused)
+        statusChanged?()
+    }
+
+    func dismiss() {
+        adjusting = false
+        input.close(at: now)
+        hud.hide()
+    }
+
+    private func receive(_ frames: [Sample]) {
+        let clock = now
+        var tuning = prefs.tuning
+        count += frames.count
+        if clock - measureFrom > 2 {
+            let rate = Int((Double(count) / (clock - measureFrom)).rounded())
+            if meter.hz != rate { meter.hz = rate }
+            count = 0
+            measureFrom = clock
+        }
+        guard suspended.isEmpty, editing == nil, let latest = frames.last else { return }
+        for f in frames {
+            if f.down || simd_length(f.gyro) > 30 { lastActive = clock }
+            tuning.step = adjusting ? 7.5 : prefs.step
+            tuning.timeout = adjusting ? Double(prefs.volumeTimeout ?? 4) : 18
+            let wasPressed = input.pressed
+            let event = input.feed(f, at: clock, tuning: tuning)
+            if wasPressed != input.pressed {
+                trace(
+                    "button \(input.pressed ? "down" : "up"), impact \(String(format:"%.2f",input.lastImpact)) g")
+            }
+            if let event { handle(event) }
+        }
+        if input.showing {
+            if hud.state.held != input.pressed { hud.state.held = input.pressed }
+            if abs(hud.state.fraction - input.fraction) > 0.012 { hud.state.fraction = input.fraction }
+        } else if input.pressed && !input.consumed && input.held > 0.32 {
+            hud.show(.hold(min(1, input.held / tuning.hold)))
+        } else if case .hold = hud.state.display {
+            hud.hide()
+        }
+
+        if clock - lastMeter > 0.10, settingsWindow?.isVisible == true {
+            lastMeter = clock
+            if meter.held != input.held { meter.held = input.held }
+            let turn = abs(latest.gyro.z) < 3 ? 0 : latest.gyro.z * (latest.accel.z > 0 ? -1 : 1)
+            if meter.turn != turn { meter.turn = turn }
+            if meter.impact != input.lastImpact { meter.impact = input.lastImpact }
+        }
+        if prefs.sleepMinutes > 0 && clock - lastActive > Double(prefs.sleepMinutes * 60) {
+            radio.sleepUntilWake()
+        }
+    }
+
+    func handle(_ event: Gesture) {
+        let actions = prefs.actions
+        let state = hud.state
+        trace("gesture \(event)")
+        switch event {
+        case .open:
+            targetPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            state.index = 0
+            state.actions = actions
+            state.held = input.pressed
+            state.fraction = 0
+            recent = "Wheel open"
+            hud.show(.wheel)
+            if prefs.feedback && connected { radio.blink() }
+        case .move(let steps):
+            if adjusting {
+                adjust(steps)
+                return
+            }
+            state.index = ((state.index + steps) % actions.count + actions.count) % actions.count
+            recent = "\(steps > 0 ? "↻" : "↺")  \(actions[state.index].name)"
+            trace("position \(state.index + 1)")
+        case .cancel:
+            recent = adjusting ? "Volume set" : "Cancelled"
+            adjusting = false
+            hud.hide()
+        case .select:
+            if adjusting {
+                dismiss()
+                recent = "Volume set"
+                return
+            }
+            let action = state.actions[state.index]
+            if action.kind == .key
+                && targetPID != NSWorkspace.shared.frontmostApplication?.processIdentifier
+            {
+                hud.toast("Active app changed. Try again.", icon: "exclamationmark.triangle")
+                return
+            }
+            perform(action)
+        case .doubleClick, .strongClick:
+            let id = event == .doubleClick ? prefs.doubleID : prefs.strongID
+            if let action = actions.first(where: { $0.id == id }) { perform(action) }
+        }
+    }
+
+    private func adjust(_ steps: Int) {
+        guard let level = Media.volume(steps: steps, percent: prefs.volumeStep ?? 2) else {
+            dismiss()
+            hud.toast("This output has no software volume control", icon: "speaker.slash")
+            return
+        }
+        let value = Int((level * 100).rounded())
+        recent = "Volume · \(value)%"
+        hud.show(.volume(value))
+    }
+
+    private func perform(_ action: Action) {
+        hud.hide()
+        if action.kind == .volume {
+            adjusting = true
+            input.begin(at: now)
+            adjust(0)
+            return
+        }
+        recent = "Running \(action.name)"
+        action.run { [weak self] error in
+            guard let self else { return }
+            trace(error == nil ? "Action dispatched" : "Action failed")
+            self.recent = error ?? action.name
+            if !self.input.showing {
+                self.hud.toast(
+                    self.recent, icon: error == nil ? "checkmark.circle.fill" : "exclamationmark.triangle",
+                    seconds: error == nil ? 1.2 : 3)
+            }
+        }
+    }
+}

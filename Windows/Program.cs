@@ -1,0 +1,225 @@
+using Microsoft.Win32;
+using System.Reflection;
+using System.Text.Json;
+
+namespace Triki;
+
+internal static class Program
+{
+    [STAThread]
+    static int Main(string[] args)
+    {
+        ApplicationConfiguration.Initialize();
+        if (args.Contains("--self-test")) return Checks.Run();
+        using var mutex = new Mutex(true, @"Local\Kivdra.TrikiDial", out bool only);
+        if (!only) { MessageBox.Show("Triki Dial is already running. Open it from the notification area."); return 0; }
+        try { Application.Run(new Dashboard(Config.Load(), args.Contains("--startup"))); return 0; }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "Triki Dial"); return 1; }
+    }
+}
+
+internal sealed class Dashboard : Form
+{
+    readonly Config cfg;
+    readonly NotifyIcon tray;
+    readonly Overlay overlay = new();
+    readonly Radio radio;
+    Motion motion = new();
+    readonly ListBox list = new() { Width = 480, Height = 245, BorderStyle = BorderStyle.None, ItemHeight = 30, DrawMode = DrawMode.OwnerDrawFixed };
+    readonly Label status = new() { AutoSize = true, ForeColor = Color.DarkCyan };
+    readonly Label reading = new() { AutoSize = true };
+    readonly ComboBox quick = Dropdown(), strong = Dropdown();
+    readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
+    bool editing, updating, adjusting, quit, locked, resume;
+    int selected;
+    IntPtr original;
+    const string Repo = "https://github.com/DenysIvko/triki-dial";
+    readonly Version version = Assembly.GetExecutingAssembly().GetName().Version!;
+
+    public Dashboard(Config config, bool startup)
+    {
+        cfg = config;
+        Text = "Triki Dial"; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Font = new Font("Segoe UI", 10); StartPosition = FormStartPosition.CenterScreen;
+        AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(570, 600); FormBorderStyle = FormBorderStyle.FixedSingle;
+        MaximizeBox = false;
+        var body = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        Controls.Add(body);
+        body.Controls.Add(new Label { Text = "Triki Dial", Font = new Font("Segoe UI", 20, FontStyle.Bold), AutoSize = true });
+        body.Controls.Add(status);
+        var tabs = new TabControl { Width = 522, Height = 430 };
+        body.Controls.Add(tabs);
+        FlowLayoutPanel Page(string title)
+        {
+            var page = new TabPage(title) { BackColor = Color.White };
+            tabs.TabPages.Add(page);
+            var stack = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
+            page.Controls.Add(stack); return stack;
+        }
+        var wheel = Page("Wheel"); var gestures = Page("Gestures"); var app = Page("Device and app");
+        list.DrawItem += (_, e) =>
+        {
+            if (e.Index < 0 || e.Index >= cfg.Items.Count) return;
+            var entry = cfg.Items[e.Index];
+            e.Graphics.FillRectangle((e.State & DrawItemState.Selected) != 0 ? Brushes.PaleTurquoise : Brushes.White, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, $"{e.Index + 1}     {entry.Name}     ·     {entry.Kind}", Font, e.Bounds, Overlay.Ink, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        };
+        list.DoubleClick += (_, _) => Edit(false);
+        wheel.Controls.Add(list);
+        wheel.Controls.Add(Row(Button("Add action", () => Edit(true)), Button("Edit", () => Edit(false)), Button("Up", () => MoveItem(-1)), Button("Down", () => MoveItem(1)), Button("Remove", Remove)));
+        wheel.Controls.Add(Caption("Select Volume, then turn. Click once to exit."));
+        gestures.Controls.Add(Row(Caption("Hold (seconds)"), Number(1, 5, cfg.Hold, x => cfg.Hold = x, .5), Caption("Degrees per item"), Number(10, 60, cfg.Degrees, x => cfg.Degrees = (int)x, 5)));
+        gestures.Controls.Add(Toggle("Reverse rotation", cfg.Reverse, x => cfg.Reverse = x));
+        gestures.Controls.Add(Toggle("Flip to cancel", cfg.Flip, x => cfg.Flip = x));
+        gestures.Controls.Add(Row(Caption("Double-click"), quick));
+        gestures.Controls.Add(Row(Caption("Strong click"), strong));
+        gestures.Controls.Add(Row(Caption("Impact threshold (g)"), Number(.1, 4, cfg.Threshold, x => cfg.Threshold = x, .1)));
+        gestures.Controls.Add(reading);
+        gestures.Controls.Add(Row(Caption("Volume timeout (s)"), Number(2, 10, cfg.Timeout, x => cfg.Timeout = (int)x), Caption("Step (%)"), Number(1, 5, cfg.Step, x => cfg.Step = (int)x)));
+        quick.SelectedIndexChanged += (_, _) => { if (!updating) { cfg.Double = (quick.SelectedItem as Entry)?.Id; Changed(); } };
+        strong.SelectedIndexChanged += (_, _) => { if (!updating) { cfg.Strong = (strong.SelectedItem as Entry)?.Id; Changed(); } };
+        RefreshList(0);
+        if (cfg.FirstRun) { Config.Login = true; cfg.FirstRun = false; cfg.Save(); }
+        app.Controls.Add(Toggle("Open at login", Config.Login, x => Config.Login = x));
+        app.Controls.Add(Toggle("Check GitHub daily for updates", cfg.Daily, x => cfg.Daily = x));
+        app.Controls.Add(Row(Button("Check for updates", () => CheckUpdate(false)), Caption($"Version {version.ToString(3)}")));
+        app.Controls.Add(Row(Caption("Rest after idle minutes (0 = never)"), Number(0, 60, cfg.Sleep, x => cfg.Sleep = (int)x, 5)));
+        radio = new Radio(this, cfg, msg => { status.Text = msg; motion = new(); adjusting = false; overlay.Dismiss(); }, SampleReceived);
+        app.Controls.Add(Row(Button("Reconnect", () => radio.Start()), Button("Disconnect", radio.Stop), Button("Forget", () => { radio.Stop(); cfg.Address = 0; cfg.Save(); })));
+        app.Controls.Add(Button("Quit Triki Dial", Quit));
+        body.Controls.Add(Caption("Hold for 1 second by default. Release, turn and click to run.\nHold again to cancel. Closing this window keeps Triki Dial in the tray."));
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Edit wheel", null, (_, _) => ShowEditor());
+        menu.Items.Add("Reconnect", null, (_, _) => radio.Start());
+        menu.Items.Add("Check for updates", null, (_, _) => CheckUpdate(false));
+        menu.Items.Add("Quit", null, (_, _) => Quit());
+        tray = new() { Icon = Icon, Text = "Triki Dial", ContextMenuStrip = menu, Visible = true };
+        tray.DoubleClick += (_, _) => ShowEditor();
+        Shown += (_, _) => { if (startup) Hide(); radio.Start(); timer.Start(); };
+        timer.Tick += (_, _) => { radio.Tick(); if (cfg.Daily && DateTime.UtcNow - cfg.LastCheck > TimeSpan.FromDays(1)) CheckUpdate(true); };
+        FormClosing += (_, e) => { if (!quit && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
+        SystemEvents.SessionSwitch += Session;
+        FormClosed += (_, _) => { SystemEvents.SessionSwitch -= Session; timer.Stop(); radio.Dispose(); tray.Dispose(); overlay.Dispose(); };
+    }
+
+    void Session(object? sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason == SessionSwitchReason.SessionLock) { locked = true; resume = !radio.Paused; radio.Stop(); }
+        if (e.Reason == SessionSwitchReason.SessionUnlock) { locked = false; if (resume) radio.Start(); }
+    }
+    void ShowEditor() { Show(); WindowState = FormWindowState.Normal; Activate(); }
+    void Quit() { quit = true; Close(); }
+    static ComboBox Dropdown() => new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
+    internal static Button Button(string title, Action click) { var b = new Button { Text = title, AutoSize = true, Height = 32 }; b.Click += (_, _) => click(); return b; }
+    internal static Label Caption(string text) => new() { Text = text, AutoSize = true, Padding = new Padding(0, 5, 0, 4) };
+    internal static FlowLayoutPanel Row(params Control[] controls) { var f = new FlowLayoutPanel { AutoSize = true, WrapContents = false }; f.Controls.AddRange(controls); return f; }
+    CheckBox Toggle(string name, bool value, Action<bool> apply)
+    {
+        var box = new CheckBox { Text = name, AutoSize = true, Checked = value };
+        box.CheckedChanged += (_, _) => { apply(box.Checked); Changed(); }; return box;
+    }
+    NumericUpDown Number(double min, double max, double value, Action<double> apply, double step = 1)
+    {
+        var n = new NumericUpDown { Minimum = (decimal)min, Maximum = (decimal)max, Increment = (decimal)step, DecimalPlaces = step < 1 ? 1 : 0, Value = (decimal)value, Width = 65 };
+        n.ValueChanged += (_, _) => { apply((double)n.Value); Changed(); }; return n;
+    }
+    void Changed() { cfg.Save(); Dismiss(); }
+    void RefreshList(int at)
+    {
+        updating = true;
+        list.Items.Clear(); list.Items.AddRange(cfg.Items.ToArray()); list.SelectedIndex = at;
+        foreach (var box in new[] { quick, strong })
+        {
+            box.Items.Clear(); box.Items.Add("Off"); box.Items.AddRange(cfg.Items.ToArray());
+            box.SelectedIndex = 1 + cfg.Items.FindIndex(x => x.Id == (box == quick ? cfg.Double : cfg.Strong));
+        }
+        updating = false;
+    }
+    void Edit(bool add)
+    {
+        var i = list.SelectedIndex;
+        if (!add && i < 0) return;
+        Dismiss(); editing = true;
+        using var editor = new Editor(add ? new Entry("", Kind.File) : cfg.Items[i]);
+        if (editor.ShowDialog(this) == DialogResult.OK)
+        {
+            if (add) { i = cfg.Items.Count; cfg.Items.Add(editor.Result); } else cfg.Items[i] = editor.Result;
+            RefreshList(i); Changed();
+        }
+        editing = false; motion = new();
+    }
+    void MoveItem(int offset)
+    {
+        int i = list.SelectedIndex, j = i + offset;
+        if (i < 0 || j < 0 || j >= cfg.Items.Count) return;
+        (cfg.Items[i], cfg.Items[j]) = (cfg.Items[j], cfg.Items[i]); RefreshList(j); Changed();
+    }
+    void Remove()
+    {
+        int i = list.SelectedIndex; if (i < 0 || cfg.Items.Count <= 1) return;
+        if (MessageBox.Show(this, "Remove this wheel action?", "Triki Dial", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        var id = cfg.Items[i].Id;
+        if (cfg.Double == id) cfg.Double = null; if (cfg.Strong == id) cfg.Strong = null;
+        cfg.Items.RemoveAt(i); RefreshList(Math.Min(i, cfg.Items.Count - 1)); Changed();
+    }
+    void Dismiss() { motion.Close(Radio.Time); adjusting = false; overlay.Dismiss(); }
+    void SampleReceived(Sample s)
+    {
+        if (editing || locked) return;
+        var command = motion.Feed(s, Radio.Time, cfg, adjusting);
+        if (Visible && !motion.Pressed && motion.Impact != 0) reading.Text = $"Last click impact   {motion.Impact:0.00} g";
+        try
+        {
+            switch (command)
+            {
+                case Command.Open:
+                    original = Actions.GetForegroundWindow(); selected = 0; overlay.Draw(cfg.Items, selected); break;
+                case Command.Move:
+                    if (adjusting) { overlay.Draw(cfg.Items, 0, Actions.Volume(motion.Steps * cfg.Step)); break; }
+                    int n = cfg.Items.Count; selected = ((selected + motion.Steps) % n + n) % n;
+                    overlay.Draw(cfg.Items, selected); break;
+                case Command.Close: Dismiss(); break;
+                case Command.Select:
+                    if (adjusting) Dismiss(); else Run(cfg.Items[selected]); break;
+                case Command.Double:
+                case Command.Strong:
+                    original = Actions.GetForegroundWindow();
+                    if (cfg.Items.Find(x => x.Id == (command == Command.Double ? cfg.Double : cfg.Strong)) is Entry item) Run(item);
+                    break;
+            }
+        }
+        catch { Dismiss(); overlay.Draw(cfg.Items, 0, message: "Action unavailable. Check your settings."); }
+    }
+    void Run(Entry item)
+    {
+        if (item.Kind == Kind.Volume)
+        {
+            motion.Start(Radio.Time); adjusting = true; overlay.Draw(cfg.Items, 0, Actions.Volume(0)); return;
+        }
+        Dismiss();
+        if (item.Kind == Kind.Keystroke && (original != Actions.GetForegroundWindow() || original == Handle))
+        {
+            overlay.Draw(cfg.Items, 0, message: "Switch to the target app and try again"); return;
+        }
+        Actions.Run(item); overlay.Draw(cfg.Items, 0, message: item.Name);
+    }
+    async void CheckUpdate(bool silent)
+    {
+        cfg.LastCheck = DateTime.UtcNow; cfg.Save();
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("TrikiDial/" + version.ToString(3));
+            using var json = JsonDocument.Parse(await client.GetStringAsync("https://api.github.com/repos/DenysIvko/triki-dial/releases/latest"));
+            var tag = json.RootElement.GetProperty("tag_name").GetString();
+            if (tag == null || !tag.StartsWith('v') || !Version.TryParse(tag[1..], out var newest)) throw new IOException();
+            if (newest > version)
+            {
+                if (MessageBox.Show($"Download Triki Dial {newest} from GitHub?", "Update available", MessageBoxButtons.YesNo) == DialogResult.Yes)
+                    Actions.Open(Repo + "/releases/latest");
+            }
+            else if (!silent) MessageBox.Show("Triki Dial is up to date.");
+        }
+        catch { if (!silent) MessageBox.Show("Could not check GitHub Releases. Try again later."); }
+    }
+}
