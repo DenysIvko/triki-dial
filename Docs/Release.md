@@ -1,4 +1,7 @@
-Triki Dial connects a Żabka Triki to a Mac or Windows PC over Bluetooth LE. Hold for one second, release, turn and click. Choose Play/Pause to control media. In Volume, turn clockwise to fill the ring or counterclockwise to lower the volume to zero. Click to finish or leave the dial idle for four seconds. The volume step size and timeout are adjustable.
+Triki Dial connects a Żabka Triki to a Mac or Windows PC over Bluetooth LE. Hold for one second, release, turn and click.
+
+- The white dot in Volume now follows the wheel's rotation speed and direction, including movement between audio steps. Turn counterclockwise to lower the volume to zero or clockwise to raise it to 100%.
+- A blue dial in the menu bar or system tray means Triki is sending motion data. A yellow triangle means it is unavailable. Open the icon's menu to see the status and reconnect.
 
 - **Mac** - Open the universal DMG and drag Triki Dial to Applications.
 - **Windows x64** - Run the per-user Setup installer. The .NET runtime is included.

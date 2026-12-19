@@ -27,7 +27,7 @@ final class Controller: ObservableObject {
     @Published var connected = false
     @Published var paused = false
     let options = AppOptions()
-    private var adjusting = false
+    private var volume: (motion: VolumeMotion, output: Media.Output)?
     @Published var recent = "Ready"
     @Published var focus = 0
     @Published var editing: Action? {
@@ -101,8 +101,22 @@ final class Controller: ObservableObject {
         statusChanged?()
     }
 
+    var connectionHint: String {
+        if paused { return "Disconnected · Choose Connect" }
+        if status.hasPrefix("Resting") { return "Resting · Choose Reconnect now" }
+        if status == "Waiting for your Triki" || status == "Looking for Triki" {
+            return "\(status) · Press Triki once"
+        }
+        return status
+    }
+
+    func reconnect() {
+        paused = false
+        if suspended.isEmpty { radio.pause(false) }
+    }
+
     func dismiss() {
-        adjusting = false
+        volume = nil
         input.close(at: now)
         hud.hide()
     }
@@ -120,20 +134,23 @@ final class Controller: ObservableObject {
         guard suspended.isEmpty, editing == nil, let latest = frames.last else { return }
         for f in frames {
             if f.down || simd_length(f.gyro) > 30 { lastActive = clock }
-            tuning.step = adjusting ? Media.degreesPerStep : prefs.step
-            tuning.timeout = adjusting ? Double(prefs.volumeTimeout ?? 4) : 18
+            tuning.timeout = volume == nil ? 18 : Double(prefs.volumeTimeout ?? 4)
             let wasPressed = input.pressed
             let event = input.feed(f, at: clock, tuning: tuning)
             if wasPressed != input.pressed {
                 trace(
                     "button \(input.pressed ? "down" : "up"), impact \(String(format:"%.2f",input.lastImpact)) g")
             }
-            if let event { handle(event) }
+            if volume != nil && input.travel != 0 {
+                adjust(input.travel)
+            } else if let event {
+                handle(event)
+            }
         }
-        if input.showing {
+        if input.showing && volume == nil {
             if hud.state.held != input.pressed { hud.state.held = input.pressed }
-            if abs(hud.state.fraction - input.fraction) > 0.012 { hud.state.fraction = input.fraction }
-        } else if input.pressed && !input.consumed && input.held > 0.32 {
+            if hud.state.fraction != input.fraction { hud.state.fraction = input.fraction }
+        } else if !input.showing && input.pressed && !input.consumed && input.held > 0.32 {
             hud.show(.hold(min(1, input.held / tuning.hold)))
         } else if case .hold = hud.state.display {
             hud.hide()
@@ -166,19 +183,15 @@ final class Controller: ObservableObject {
             hud.show(.wheel)
             if prefs.feedback && connected { radio.blink() }
         case .move(let steps):
-            if adjusting {
-                adjust(steps)
-                return
-            }
             state.index = ((state.index + steps) % actions.count + actions.count) % actions.count
             recent = "\(steps > 0 ? "↻" : "↺")  \(actions[state.index].name)"
             trace("position \(state.index + 1)")
         case .cancel:
-            recent = adjusting ? "Volume set" : "Cancelled"
-            adjusting = false
+            recent = volume == nil ? "Cancelled" : "Volume set"
+            volume = nil
             hud.hide()
         case .select:
-            if adjusting {
+            if volume != nil {
                 dismiss()
                 recent = "Volume set"
                 return
@@ -197,22 +210,37 @@ final class Controller: ObservableObject {
         }
     }
 
-    private func adjust(_ steps: Int) {
-        guard let level = Media.volume(steps: steps, percent: prefs.volumeStep ?? 2) else {
-            dismiss()
-            hud.toast("This output has no software volume control", icon: "speaker.slash")
-            return
+    private func adjust(_ travel: Double) {
+        guard var dial = volume else { return }
+        let previous = dial.motion.level
+        dial.motion.turn(travel)
+        if dial.motion.level != previous {
+            guard dial.output.set(dial.motion.level) else {
+                dismiss()
+                hud.toast("Check the audio output and try again", icon: "speaker.slash")
+                return
+            }
+            recent = "Volume · \(dial.motion.level)%"
         }
-        let value = Int((level * 100).rounded())
-        recent = "Volume · \(value)%"
-        hud.show(.volume(value))
+        volume = dial
+        hud.state.display = .volume(dial.motion.level, position: dial.motion.position)
     }
 
     private func perform(_ action: Action) {
         if action.kind == .volume {
-            adjusting = true
+            guard let output = Media.output() else {
+                dismiss()
+                hud.toast("This output has no software volume control", icon: "speaker.slash")
+                return
+            }
+            let index = prefs.actions.firstIndex(where: { $0.id == action.id }) ?? 0
+            let motion = VolumeMotion(
+                initial: output.initial, items: visibleItems(prefs.actions.count, at: index),
+                step: prefs.volumeStep ?? 2)
+            volume = (motion, output)
             input.begin(at: now)
-            adjust(0)
+            recent = "Volume · \(motion.level)%"
+            hud.show(.volume(motion.level, position: motion.position))
             return
         }
         hud.hide()

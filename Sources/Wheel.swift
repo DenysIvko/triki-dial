@@ -41,8 +41,21 @@ private struct DialFace: View {
     }
 }
 
+private func point(_ angle: Double, _ r: Double) -> CGSize {
+    CGSize(width: sin(angle) * r, height: -cos(angle) * r)
+}
+
+private struct DialPointer: View {
+    let turns: Double
+    var body: some View {
+        Circle().fill(.white).frame(width: 9, height: 9).shadow(color: lilac, radius: 5)
+            .offset(point(turns.truncatingRemainder(dividingBy: 1) * 2 * .pi, 224))
+    }
+}
+
 struct VolumeDial: View {
     let value: Int
+    let position: Double
 
     private var speaker: String {
         switch value {
@@ -54,20 +67,16 @@ struct VolumeDial: View {
     }
 
     var body: some View {
-        let amount = Double(value) / 100
         ZStack {
             DialFace()
             ZStack {
                 Circle().stroke(.white.opacity(0.11), lineWidth: 18)
-                Circle().trim(from: 0, to: amount)
+                Circle().trim(from: 0, to: position)
                     .stroke(ribbon, lineWidth: 18)
                     .rotationEffect(.degrees(-90))
-                Circle().fill(.white).frame(width: 9, height: 9).shadow(color: lilac, radius: 5)
-                    .offset(y: -224).rotationEffect(.degrees(amount * 360))
-                    .opacity(value == 0 ? 0 : 1)
             }
             .frame(width: 366, height: 366)
-            .animation(.linear(duration: 0.075), value: value)
+            DialPointer(turns: position)
             VStack(spacing: 10) {
                 Image(systemName: speaker)
                     .font(.system(size: 35, weight: .medium)).frame(height: 42)
@@ -99,20 +108,15 @@ struct Wheel: View {
     var compact = false
     var choose: ((Int) -> Void)?
 
-    private func point(_ angle: Double, _ r: Double) -> CGSize {
-        CGSize(width: sin(angle) * r, height: -cos(angle) * r)
-    }
-
     var body: some View {
         let start = index / 8 * 8
-        let count = min(actions.count - start, 8)
+        let count = visibleItems(actions.count, at: index)
         let angle = Double.pi * 2 / Double(count)
         let current = actions[index]
         ZStack {
             DialFace()
             Circle().stroke(.white.opacity(0.11), lineWidth: 1).frame(width: 235, height: 235)
-            Circle().fill(.white).frame(width: 9, height: 9).shadow(color: lilac, radius: 5)
-                .offset(point((Double(index - start) + fraction) * angle, 224))
+            DialPointer(turns: (Double(index - start) + fraction) / Double(count))
             ForEach(start..<(start + count), id: \.self) { i in
                 let selected = i == index
                 Button {
@@ -162,7 +166,7 @@ enum Display {
     case hidden
     case hold(Double)
     case wheel
-    case volume(Int)
+    case volume(Int, position: Double)
     case toast(String, String)
 }
 
@@ -192,8 +196,8 @@ struct Overlay: View {
                 Wheel(
                     actions: state.actions, index: state.index, fraction: state.fraction, held: state.held)
                 hint("Hold 1 second to cancel")
-            case .volume(let value):
-                VolumeDial(value: value)
+            case .volume(let value, let position):
+                VolumeDial(value: value, position: position)
                 hint("Click to finish")
             case .hold(let progress):
                 HStack(spacing: 14) {

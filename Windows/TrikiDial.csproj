@@ -10,4 +10,7 @@
     <ApplicationIcon>Triki.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup><PackageReference Include="NAudio.Wasapi" Version="2.2.1" /></ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../Tray/*.ico" LogicalName="Triki.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

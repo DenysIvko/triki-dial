@@ -19,6 +19,7 @@ internal sealed class Radio(Control ui, Config config, Action<string> status, Ac
     Decoder decoder = new();
     public static double Time => Environment.TickCount64 / 1000d;
     public bool Paused { get; private set; } = true;
+    public bool Live => live;
     void Post(Action action)
     {
         if (ui.IsHandleCreated && !ui.IsDisposed)

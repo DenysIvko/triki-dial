@@ -21,6 +21,7 @@ internal sealed class Overlay : Form
     readonly System.Windows.Forms.Timer timer = new() { Interval = 1450 };
     string? notice;
     int index, volume = -1;
+    double pointer;
     List<Entry> items = [];
     protected override bool ShowWithoutActivation => true;
     protected override CreateParams CreateParams
@@ -37,6 +38,7 @@ internal sealed class Overlay : Form
     public void Draw(List<Entry> actions, int selected, int level = -1, string? message = null)
     {
         timer.Stop(); items = actions; index = selected; volume = level; notice = message;
+        pointer = level >= 0 ? level / 100d : selected % 8 / (double)Motion.VisibleItems(items.Count, index);
         bool wheel = message == null;
         var bounds = Screen.FromPoint(Cursor.Position).WorkingArea;
         int w = wheel ? 494 : 380, h = wheel ? 494 : 88;
@@ -54,19 +56,27 @@ internal sealed class Overlay : Form
         Invalidate();
         if (message != null) timer.Start();
     }
-    internal static void PaintVolumeRing(Graphics g, int level)
+    public void UpdatePointer(double turns, int level = -1)
+    {
+        pointer = turns; volume = level;
+        Invalidate();
+    }
+
+    internal static void PaintVolumeRing(Graphics g, double turns)
     {
         var track = new Rectangle(53, 53, 388, 388);
         using var pen = new Pen(Color.FromArgb(48, 42, 60), 19);
         g.DrawEllipse(pen, track);
-        if (level == 0) return;
+        if (turns == 0) return;
         using var gradient = Spectrum(new Rectangle(42, 42, 410, 410));
         pen.Brush = gradient;
-        if (level == 100) g.DrawEllipse(pen, track);
-        else g.DrawArc(pen, track, -90, 3.6f * level);
-        double angle = Math.Tau * level / 100;
-        using var dot = new SolidBrush(Color.White);
-        g.FillEllipse(dot, 243 + 234 * (float)Math.Sin(angle), 243 - 234 * (float)Math.Cos(angle), 8, 8);
+        if (turns == 1) g.DrawEllipse(pen, track);
+        else g.DrawArc(pen, track, -90, (float)(360 * turns));
+    }
+    internal static void PaintPointer(Graphics g, double turns)
+    {
+        double angle = Math.Tau * turns;
+        g.FillEllipse(Brushes.White, 243 + 234 * (float)Math.Sin(angle), 243 - 234 * (float)Math.Cos(angle), 8, 8);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -91,9 +101,10 @@ internal sealed class Overlay : Form
             float dx = (float)Math.Sin(a), dy = (float)Math.Cos(a), r = i % 5 == 0 ? 223 : 229;
             g.DrawLine(pen, 247 + r * dx, 247 - r * dy, 247 + 234 * dx, 247 - 234 * dy);
         }
+        PaintPointer(g, pointer);
         if (volume >= 0)
         {
-            PaintVolumeRing(g, volume);
+            PaintVolumeRing(g, pointer);
             var speaker = volume switch { 0 => "\uE74F", <= 33 => "\uE993", <= 66 => "\uE994", _ => "\uE995" };
             TextAt(speaker, 247, 146, 36, 90, lilac, "Segoe MDL2 Assets");
             TextAt("V O L U M E", 247, 187, 14, 180, lilac);
@@ -103,7 +114,7 @@ internal sealed class Overlay : Form
             return;
         }
         g.DrawEllipse(pen, 127, 127, 240, 240);
-        int start = index / 8 * 8, count = Math.Min(items.Count - start, 8);
+        int start = index / 8 * 8, count = Motion.VisibleItems(items.Count, index);
         for (int i = 0; i < count; i++)
         {
             double a = Math.Tau * i / count;
@@ -112,7 +123,6 @@ internal sealed class Overlay : Form
             if (active)
             {
                 g.FillEllipse(lilac, x - 50, y - 44, 100, 88);
-                g.FillEllipse(Brushes.White, 243 + 234 * (float)Math.Sin(a), 243 - 234 * (float)Math.Cos(a), 8, 8);
             }
             var brush = active ? new SolidBrush(Ink) : new SolidBrush(Color.White);
             using (brush)

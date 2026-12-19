@@ -26,6 +26,8 @@ internal sealed class Dashboard : Form
 {
     readonly Config cfg;
     readonly NotifyIcon tray;
+    readonly Icon ready = new(typeof(Dashboard), "Ready.ico"), attention = new(typeof(Dashboard), "Attention.ico");
+    readonly ToolStripMenuItem connection = new("Starting Bluetooth") { Enabled = false };
     readonly Overlay overlay = new();
     readonly Radio radio;
     Motion motion = new();
@@ -34,7 +36,9 @@ internal sealed class Dashboard : Form
     readonly Label reading = new() { AutoSize = true };
     readonly ComboBox quick = Dropdown(), strong = Dropdown();
     readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
-    bool editing, updating, adjusting, quit, locked, resume;
+    bool editing, updating, quit, locked, resume;
+    VolumeMotion? volume;
+    string outputId = "";
     int selected;
     IntPtr original;
     const string Repo = "https://github.com/DenysIvko/triki-dial";
@@ -115,22 +119,32 @@ internal sealed class Dashboard : Form
         app.Controls.Add(Toggle("Check GitHub daily for updates", cfg.Daily, x => cfg.Daily = x));
         app.Controls.Add(Row(Button("Check for updates", () => CheckUpdate(false)), Caption($"Version {version.ToString(3)}")));
         app.Controls.Add(Row(Caption("Rest after idle minutes (0 = never)"), Number(0, 60, cfg.Sleep, x => cfg.Sleep = (int)x, 5)));
-        radio = new Radio(this, cfg, msg => { status.Text = msg; motion = new(); adjusting = false; overlay.Dismiss(); }, SampleReceived);
+        radio = new Radio(this, cfg, ConnectionChanged, SampleReceived);
         app.Controls.Add(Row(Button("Reconnect", () => radio.Start()), Button("Disconnect", radio.Stop), Button("Forget", () => { radio.Stop(); cfg.Address = 0; cfg.Save(); })));
         app.Controls.Add(Button("Quit Triki Dial", Quit));
         body.Controls.Add(Caption("Hold for 1 second by default. Release, turn and click to run.\nHold again to cancel. Closing this window keeps Triki Dial in the tray."));
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Edit wheel", null, (_, _) => ShowEditor());
+        menu.Items.Add(connection);
         menu.Items.Add("Reconnect", null, (_, _) => radio.Start());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Edit wheel", null, (_, _) => ShowEditor());
         menu.Items.Add("Check for updates", null, (_, _) => CheckUpdate(false));
         menu.Items.Add("Quit", null, (_, _) => Quit());
-        tray = new() { Icon = Icon, Text = "Triki Dial", ContextMenuStrip = menu, Visible = true };
+        tray = new() { Icon = attention, Text = "Triki Dial · Starting Bluetooth", ContextMenuStrip = menu, Visible = true };
         tray.DoubleClick += (_, _) => ShowEditor();
         Shown += (_, _) => { if (startup) Hide(); radio.Start(); timer.Start(); };
         timer.Tick += (_, _) => { radio.Tick(); if (cfg.Daily && DateTime.UtcNow - cfg.LastCheck > TimeSpan.FromDays(1)) CheckUpdate(true); };
         FormClosing += (_, e) => { if (!quit && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
         SystemEvents.SessionSwitch += Session;
-        FormClosed += (_, _) => { SystemEvents.SessionSwitch -= Session; timer.Stop(); radio.Dispose(); tray.Dispose(); overlay.Dispose(); };
+        FormClosed += (_, _) => { SystemEvents.SessionSwitch -= Session; timer.Stop(); radio.Dispose(); tray.Dispose(); ready.Dispose(); attention.Dispose(); overlay.Dispose(); };
+    }
+
+    void ConnectionChanged(string message)
+    {
+        status.Text = connection.Text = message;
+        tray.Icon = radio.Live ? ready : attention;
+        tray.Text = "Triki Dial · " + (radio.Paused ? message + " · Right-click to reconnect" : message);
+        motion = new(); volume = null; overlay.Dismiss();
     }
 
     void Session(object? sender, SessionSwitchEventArgs e)
@@ -207,31 +221,40 @@ internal sealed class Dashboard : Form
         if (cfg.Double == id) cfg.Double = null; if (cfg.Strong == id) cfg.Strong = null;
         cfg.Items.RemoveAt(i); RefreshList(Math.Min(i, cfg.Items.Count - 1)); Changed();
     }
-    void Dismiss() { motion.Close(Radio.Time); adjusting = false; overlay.Dismiss(); }
+    void Dismiss() { motion.Close(Radio.Time); volume = null; overlay.Dismiss(); }
     void SampleReceived(Sample s)
     {
         if (editing || locked) return;
-        var command = motion.Feed(s, Radio.Time, cfg, adjusting);
+        var command = motion.Feed(s, Radio.Time, cfg, volume != null);
         if (Visible && !motion.Pressed && motion.Impact != 0) reading.Text = $"Last click impact   {motion.Impact:0.00} g";
         try
         {
+            if (volume != null && motion.Travel != 0)
+            {
+                int previous = volume.Level;
+                volume.Turn(motion.Travel);
+                if (volume.Level != previous) Actions.SetVolume(outputId, volume.Level);
+                overlay.UpdatePointer(volume.Position, volume.Level);
+                return;
+            }
             switch (command)
             {
                 case Command.Open:
                     original = Actions.GetForegroundWindow(); selected = 0; overlay.Draw(cfg.Items, selected); break;
                 case Command.Move:
-                    if (adjusting) { overlay.Draw(cfg.Items, 0, Actions.Volume(motion.Steps * cfg.Step)); break; }
                     int n = cfg.Items.Count; selected = ((selected + motion.Steps) % n + n) % n;
                     overlay.Draw(cfg.Items, selected); break;
                 case Command.Close: Dismiss(); break;
                 case Command.Select:
-                    if (adjusting) Dismiss(); else Run(cfg.Items[selected]); break;
+                    if (volume != null) Dismiss(); else Run(cfg.Items[selected]); break;
                 case Command.Double:
                 case Command.Strong:
                     original = Actions.GetForegroundWindow();
                     if (cfg.Items.Find(x => x.Id == (command == Command.Double ? cfg.Double : cfg.Strong)) is Entry item) Run(item);
                     break;
             }
+            if (volume == null && motion.Active && motion.Travel != 0)
+                overlay.UpdatePointer((selected % 8 + motion.Fraction) / Motion.VisibleItems(cfg.Items.Count, selected));
         }
         catch { Dismiss(); overlay.Draw(cfg.Items, 0, message: "Action unavailable. Check your settings."); }
     }
@@ -239,7 +262,13 @@ internal sealed class Dashboard : Form
     {
         if (item.Kind == Kind.Volume)
         {
-            motion.Start(Radio.Time); adjusting = true; overlay.Draw(cfg.Items, 0, Actions.Volume(0)); return;
+            var output = Actions.ReadVolume();
+            outputId = output.Id;
+            volume = new(output.Initial, Motion.VisibleItems(cfg.Items.Count, cfg.Items.IndexOf(item)), cfg.Step);
+            motion.Start(Radio.Time);
+            overlay.Draw(cfg.Items, 0, volume.Level);
+            overlay.UpdatePointer(volume.Position, volume.Level);
+            return;
         }
         Dismiss();
         if (item.Kind == Kind.Keystroke && (original != Actions.GetForegroundWindow() || original == Handle))

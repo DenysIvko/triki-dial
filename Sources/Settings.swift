@@ -416,10 +416,7 @@ struct SettingsView: View {
             Text(
                 "Rest saves battery. During the first few minutes, use Reconnect to wake immediately. After that, press Triki once and wait for the connection."
             ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button("Reconnect now") {
-                model.paused = false
-                model.radio.pause(false)
-            }
+            Button("Reconnect now") { model.reconnect() }
             Divider()
             Text("Permissions").font(.headline)
             HStack {
@@ -465,8 +462,10 @@ struct AppPanel: View {
                 "Adjust by \(model.prefs.volumeStep ?? 2)% per step",
                 value: Binding(get: { model.prefs.volumeStep ?? 2 }, set: { model.prefs.volumeStep = $0 }),
                 in: 1...5)
-            Text("Select Volume, then turn to adjust. Click to finish or wait for the control to close.")
-                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(
+                "The dot moves at the same speed as on the wheel. The step controls how often the sound level changes. Click to finish."
+            )
+            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             Toggle("Open at login", isOn: Binding(get: { options.login }, set: { options.setLogin($0) }))
             if !options.loginNote.isEmpty {

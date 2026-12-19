@@ -13,6 +13,7 @@ Turn a Żabka Triki into a Bluetooth shortcut wheel for macOS and Windows. Hold 
 - The builds lack verified publisher signatures. macOS Gatekeeper or Windows SmartScreen may show a warning. The Mac app has an ad hoc signature and is not notarized. Compare the download against the release's SHA256SUMS.txt before installing.
 - Close Żappka or any other app connected to the cap. Press the center once to wake it and wait for the connected status. The app remembers the first Triki that supplies valid frames. Use **Forget** to change controllers.
 - Close the window to keep the app running. Use **Triki > Edit wheel** on Mac or double-click the tray icon on Windows to return. Open at login is enabled by default on installed builds and can be turned off in the app settings.
+- A **blue dial** means Triki is sending motion data. A **yellow warning triangle** means the controller is unavailable. Click the Mac menu bar icon or right-click the Windows tray icon to see the connection status and choose **Connect** or **Reconnect**.
 
 ## Make the wheel yours
 
@@ -27,7 +28,7 @@ Choose **Add action**. Set a name and a target, save, then use the arrows to reo
 | Keystroke | Record one combination. Switch to the program to control before opening the wheel. A focus change during selection cancels delivery. |
 | Apple Shortcut | On Mac, run an existing workflow by name. Test it first in Shortcuts to resolve prompts. |
 
-At the default 2% step size, one full turn covers the volume range. The ring starts at the top and shows the current output level.
+The white dot follows the same turns as the shortcut wheel. With eight items and the default 30° per item, a 30° turn moves the dot one eighth of the circle in either mode. The volume ring starts at the current output level. The dot moves continuously while the sound changes in steps of 2% by default. At 100%, turn counterclockwise to lower the volume. At 0%, turn clockwise to raise it.
 
 <img src="Docs/volume.png" alt="Circular volume dial, 42% full clockwise from the top" width="360">
 
