@@ -20,7 +20,7 @@ internal sealed class Overlay : Form
 
     readonly System.Windows.Forms.Timer timer = new() { Interval = 1450 };
     string? notice;
-    bool brightness;
+    bool brightness, casting;
     int index, volume = -1;
     double pointer;
     List<Entry> items = [];
@@ -36,9 +36,9 @@ internal sealed class Overlay : Form
         timer.Tick += (_, _) => Dismiss();
     }
     public void Dismiss() { timer.Stop(); Hide(); }
-    public void Draw(List<Entry> actions, int selected, int level = -1, string? message = null, bool screen = false)
+    public void Draw(List<Entry> actions, int selected, int level = -1, string? message = null, bool screen = false, bool tv = false)
     {
-        brightness = screen; timer.Stop(); items = actions; index = selected; volume = level; notice = message;
+        casting = tv; brightness = screen; timer.Stop(); items = actions; index = selected; volume = level; notice = message;
         pointer = level >= 0 ? level / 100d : selected % 8 / (double)Motion.VisibleItems(items.Count, index);
         bool wheel = message == null;
         var bounds = Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -108,7 +108,7 @@ internal sealed class Overlay : Form
             PaintVolumeRing(g, pointer);
             var speaker = brightness ? "\uE706" : volume switch { 0 => "\uE74F", <= 33 => "\uE993", <= 66 => "\uE994", _ => "\uE995" };
             TextAt(speaker, 247, 146, 36, 90, lilac, "Segoe MDL2 Assets");
-            TextAt(brightness ? "B R I G H T N E S S" : "V O L U M E", 247, 187, 14, 230, lilac);
+            TextAt(brightness ? "B R I G H T N E S S" : casting ? "T V   V O L U M E" : "V O L U M E", 247, 187, 14, 230, lilac);
             TextAt($"{volume}%", 247, 243, 80, 310, Brushes.White);
             TextAt("↶  −        +  ↷", 247, 317, 22, 240, lilac);
             TextAt("Click to finish", 247, 364, 16, 200, Brushes.LightGray);

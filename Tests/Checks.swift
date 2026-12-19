@@ -9,6 +9,14 @@ struct Checks {
             precondition(condition(), why)
             count += 1
         }
+        check(CastRoute("cast 1234567890abcdef 60")?.level == 60, "TV level")
+        check(CastRoute("cast 1234567890abcdef 101") == nil, "invalid TV level")
+        check(CastRoute("local") == nil, "TV has stopped")
+        check(CastRoute.command(for: .brightness) == nil, "keep brightness local")
+        check(CastRoute.command(for: .shortcut) == nil, "keep shortcuts local")
+        check(CastRoute.command(for: .play) == "toggle", "toggle TV media")
+        check(CastRoute.command(for: .next) == "next", "advance TV queue")
+        check(CastRoute.command(for: .previous) == "previous", "previous TV item")
         for icon in ["Ready", "Attention"] {
             let sizes = NSImage(contentsOfFile: "Tray/\(icon).ico")?.representations.map(\.pixelsWide) ?? []
             check(sizes.contains(18) && sizes.contains(36), "\(icon) menu bar icon at 1x and 2x")

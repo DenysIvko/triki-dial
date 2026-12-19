@@ -39,6 +39,21 @@ The earlier wheel configuration remains stored separately. Version 1.2 starts wi
 
 Rest releases Bluetooth after 15 idle minutes by default. Choose **Reconnect** or wake Triki by pressing the center button once.
 
+## Optional Chromecast controls
+
+Pair your own TV once on the same local network. Run the setup helper from the source directory with Python 3.11 or newer. Replace the sample name with the name shown in Chrome's Cast menu.
+
+```sh
+python3 Tools/cast_remote.py --setup "Living Room TV"
+```
+
+On Windows use `py -3` in place of `python3`. Restart Triki Dial and allow local network access if prompted. Setup installs [PyChromecast](https://github.com/home-assistant-libs/pychromecast) in a private virtual environment and records the receiver ID. Before setup the app uses only computer media controls.
+
+- Use Chrome or another sender to start casting. Triki follows an active or paused media session on the paired receiver, including playback started by another sender. The tray menu shows the active TV volume. The same shortcuts and gesture assignments work on either output.
+- Play/Pause controls the TV player. Next and Previous follow the receiver's queue when supported. Some services expose a single video or handle their own queues. In that case the TV action reports that the next or previous item is unavailable. Screen mirroring alone might not expose media controls.
+- TV Volume starts at the receiver level. Changes use the receiver's volume control. Fixed-volume displays require their own remote. Brightness stays local. A dial already open never switches outputs. End the Cast session to return new commands to the computer.
+- The optional worker runs under Triki Dial and uses local discovery. No receiver ID, media or credentials are sent to a cloud service by this integration. To disable it, quit Triki Dial and remove `receiver.uuid` from `~/Library/Application Support/Triki Dial/Cast` on Mac or `%LOCALAPPDATA%\Triki Dial\Cast` on Windows. The separate `cast-env` folder can also be removed.
+
 ## Updates and privacy
 
 The app stores settings and the remembered device locally. It checks the public GitHub Releases API for a new stable version once a day. Disable that in App settings to check manually. Update checks send no sensor data or shortcuts. Download the new release, quit the running copy, and replace the Mac app or rerun Windows Setup. Settings stay in place. No update is installed silently.

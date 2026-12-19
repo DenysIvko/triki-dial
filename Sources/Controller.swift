@@ -13,6 +13,7 @@ final class Meter: ObservableObject {
 
 final class Controller: ObservableObject {
     let radio = Radio()
+    let cast = CastRemote()
     let hud = HUD()
     let meter = Meter()
     let signals = Signals()
@@ -82,6 +83,12 @@ final class Controller: ObservableObject {
             self?.statusChanged?()
         }
         radio.onSamples = { [weak self] frames in self?.receive(frames) }
+        cast.notice = { [weak self] message in
+            guard let self else { return }
+            self.recent = message
+            if !self.input.showing { self.hud.toast(message, icon: "tv") }
+        }
+        cast.start()
         radio.start()
         for (center, off, on) in [
             (
@@ -253,7 +260,14 @@ final class Controller: ObservableObject {
         }
         if action.kind == .volume || action.kind == .brightness {
             let brightness = action.kind == .brightness
-            guard let output = LevelOutput.open(brightness: brightness) else {
+            let target = brightness ? nil : cast.route
+            hud.state.tv = target != nil
+            let remote = target.map { route in
+                LevelOutput(initial: Float(route.level) / 100, brightness: false) { [cast] level in
+                    cast.send(String(level), on: route)
+                }
+            }
+            guard let output = remote ?? LevelOutput.open(brightness: brightness) else {
                 dismiss()
                 hud.toast(
                     brightness ? "Brightness unavailable on this display" : "No software volume control",
@@ -271,6 +285,10 @@ final class Controller: ObservableObject {
         }
         hud.hide()
         recent = "Running \(action.name)"
+        if let command = CastRoute.command(for: action.kind), let target = cast.route {
+            if !cast.send(command, on: target) { hud.toast("TV session ended", icon: "tv") }
+            return
+        }
         action.run { [weak self] error in
             guard let self else { return }
             trace(error == nil ? "Action dispatched" : "Action failed")

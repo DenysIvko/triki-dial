@@ -36,6 +36,7 @@ internal sealed class Dashboard : Form
     readonly Label reading = new() { AutoSize = true };
     readonly ComboBox[] clickBoxes = [Dropdown(), Dropdown(), Dropdown(), Dropdown()];
     readonly TrayFeedback feedback;
+    readonly CastRemote cast = new();
     bool brightness;
     readonly VolumeWriter screenWriter = new();
     readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
@@ -132,6 +133,14 @@ internal sealed class Dashboard : Form
         body.Controls.Add(Caption("Hold for 1 second by default. Release, turn and click to run.\nHold again to cancel. Closing this window keeps Triki Dial in the tray."));
         var menu = new ContextMenuStrip();
         menu.Items.Add(connection);
+        var tvStatus = new ToolStripMenuItem { Enabled = false, Visible = false };
+        menu.Items.Add(tvStatus);
+        menu.Opening += (_, _) =>
+        {
+            var route = cast.Route;
+            tvStatus.Visible = route != null;
+            tvStatus.Text = $"Chromecast · Volume {route?.Level}%";
+        };
         menu.Items.Add("Reconnect", null, (_, _) => radio.Start());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Edit wheel", null, (_, _) => ShowEditor());
@@ -140,11 +149,20 @@ internal sealed class Dashboard : Form
         tray = new() { Icon = attention, Text = "Triki Dial · Starting Bluetooth", ContextMenuStrip = menu, Visible = true };
         feedback = new TrayFeedback(tray, ready);
         tray.DoubleClick += (_, _) => ShowEditor();
-        Shown += (_, _) => { if (startup) Hide(); radio.Start(); timer.Start(); };
+        Shown += (_, _) =>
+        {
+            if (startup) Hide();
+            cast.Start(message =>
+            {
+                if (!IsDisposed && !motion.Active && !locked) overlay.Draw(cfg.Items, 0, message: message);
+            });
+            radio.Start();
+            timer.Start();
+        };
         timer.Tick += (_, _) => { radio.Tick(); if (cfg.Daily && DateTime.UtcNow - cfg.LastCheck > TimeSpan.FromDays(1)) CheckUpdate(true); };
         FormClosing += (_, e) => { if (!quit && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
         SystemEvents.SessionSwitch += Session;
-        FormClosed += (_, _) => { SystemEvents.SessionSwitch -= Session; timer.Stop(); radio.Dispose(); feedback.Dispose(); tray.Dispose(); ready.Dispose(); attention.Dispose(); overlay.Dispose(); };
+        FormClosed += (_, _) => { SystemEvents.SessionSwitch -= Session; timer.Stop(); cast.Dispose(); radio.Dispose(); feedback.Dispose(); tray.Dispose(); ready.Dispose(); attention.Dispose(); overlay.Dispose(); };
     }
 
     void ConnectionChanged(string message)
@@ -285,7 +303,15 @@ internal sealed class Dashboard : Form
         var writer = display ? screenWriter : volumeWriter;
         writer.Submit(() =>
         {
-            try { if (display) Actions.SetBrightness(device, level); else Actions.SetVolume(device, level); }
+            try
+            {
+                if (display) Actions.SetBrightness(device, level);
+                else if (device.StartsWith("cast:", StringComparison.Ordinal))
+                {
+                    if (!cast.Send(device[5..], level.ToString())) throw new InvalidOperationException();
+                }
+                else Actions.SetVolume(device, level);
+            }
             catch
             {
                 ui.Post(_ =>
@@ -307,16 +333,23 @@ internal sealed class Dashboard : Form
         {
             brightness = item.Kind == Kind.Brightness;
             (string Id, float Initial) output;
-            try { output = brightness ? Actions.ReadBrightness() : Actions.ReadVolume(); }
+            var tv = brightness ? null : cast.Route;
+            try { output = tv != null ? ("cast:" + tv.Key, tv.Level / 100f)
+                                      : brightness ? Actions.ReadBrightness() : Actions.ReadVolume(); }
             catch { Dismiss(); overlay.Draw(cfg.Items, 0, message: brightness ? "Brightness unavailable on this display" : "No audio output"); return; }
             outputId = output.Id;
             volume = new(output.Initial, Motion.VisibleItems(cfg.Items.Count, cfg.Items.IndexOf(item)), cfg.Step);
             motion.Start(Radio.Time);
-            overlay.Draw(cfg.Items, 0, volume.Level, screen: brightness);
+            overlay.Draw(cfg.Items, 0, volume.Level, screen: brightness, tv: tv != null);
             overlay.UpdatePointer(volume.Position, volume.Level);
             return;
         }
         Dismiss();
+        if (CastRoute.Command(item.Kind) is string op && cast.Route is CastRoute route)
+        {
+            if (!cast.Send(route.Key, op)) overlay.Draw(cfg.Items, 0, message: "TV session ended");
+            return;
+        }
         Actions.Run(item); overlay.Draw(cfg.Items, 0, message: item.Name);
     }
     async void CheckUpdate(bool silent)

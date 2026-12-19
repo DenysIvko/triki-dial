@@ -2,5 +2,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p .build
-swiftc -swift-version 5 Sources/{Actions,Frames,Gestures,Media,AppOptions,Radio}.swift Tests/Checks.swift -o .build/checks
+python3 -B -m unittest discover -s Tests -p test_cast.py
+swiftc -swift-version 5 Sources/{Actions,CastRemote,Frames,Gestures,Media,AppOptions,Radio}.swift Tests/Checks.swift -o .build/checks
 .build/checks
