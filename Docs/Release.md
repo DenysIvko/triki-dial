@@ -3,4 +3,6 @@ Triki Dial connects a Żabka Triki to a Mac or Windows PC over Bluetooth LE. Hol
 - **Mac** - Open the universal DMG and drag Triki Dial to Applications.
 - **Windows x64** - Run the per-user Setup installer. The .NET runtime is included.
 
-These builds have no verified publisher signature. The Mac app is locally signed and has no Apple notarization. Compare your download with SHA256SUMS.txt. [Setup and permissions](https://github.com/DenysIvko/triki-dial#install).
+[Try the interactive wheel](https://triki.kivdra.com/#demo) · [Original Żabka Triki controller](https://triki.zabka.pl/)
+
+Triki Dial is independent of Żabka. These builds have no verified publisher signature. The Mac app is locally signed and has no Apple notarization. Compare your download with SHA256SUMS.txt. [Setup and permissions](https://github.com/DenysIvko/triki-dial#install).

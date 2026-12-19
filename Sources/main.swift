@@ -67,6 +67,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 contentRect: NSRect(x: 0, y: 0, width: 850, height: 606),
                 styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
             w.title = "Triki Dial"
+            w.appearance = NSAppearance(named: .darkAqua)
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: SettingsView(model: model))
             w.center()

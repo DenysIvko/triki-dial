@@ -191,7 +191,7 @@ struct ActionIcon: View {
             Image(systemName: action.kind.icon)
                 .font(.system(size: size * 0.52, weight: .semibold))
                 .frame(width: size, height: size)
-                .background(Color.teal.opacity(0.18), in: RoundedRectangle(cornerRadius: size * 0.28))
+                .background(Color.purple.opacity(0.2), in: RoundedRectangle(cornerRadius: size * 0.28))
         }
     }
 }

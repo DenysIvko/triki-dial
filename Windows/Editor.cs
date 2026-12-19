@@ -8,7 +8,7 @@ internal sealed class Editor : Form
     public Editor(Entry entry)
     {
         Result = entry;
-        Text = "Wheel action"; Font = new Font("Segoe UI", 10); StartPosition = FormStartPosition.CenterParent;
+        Text = "Triki Dial - Wheel action"; BackColor = Overlay.Panel; ForeColor = Color.White; Font = new Font("Segoe UI", 10); StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(496, 340); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
         var body = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), FlowDirection = FlowDirection.TopDown, WrapContents = false };
         Controls.Add(body);

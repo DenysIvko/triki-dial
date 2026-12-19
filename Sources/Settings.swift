@@ -58,7 +58,7 @@ struct Editor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Wheel action").font(.title2.bold())
+            Text("Wheel action").font(.title2.bold()).foregroundStyle(lilac)
             Picker("Type", selection: $action.kind) {
                 ForEach(Kind.allCases, id: \.self) { Text($0.rawValue) }
             }
@@ -122,6 +122,7 @@ struct Editor: View {
             }
         }
         .padding(26).frame(width: 480)
+        .background(ink).tint(lilac).environment(\.colorScheme, .dark)
         .onDisappear { stopListening() }
     }
 }
@@ -149,6 +150,34 @@ struct Readings: View {
     }
 }
 
+private struct ControllerBackdrop: View {
+    var body: some View {
+        ZStack {
+            RadialGradient(
+                colors: [Color.purple.opacity(0.65), ink], center: .center, startRadius: 80, endRadius: 310)
+            Canvas { context, size in
+                for i in 0..<18 {
+                    let t = Double(i) / 17
+                    var curve = Path()
+                    curve.move(to: CGPoint(x: -10, y: 120 + 100 * t))
+                    curve.addCurve(
+                        to: CGPoint(x: size.width + 10, y: 430 - 160 * t),
+                        control1: CGPoint(x: 130, y: 410 + 100 * t),
+                        control2: CGPoint(x: 250, y: 115 + 130 * t))
+                    context.opacity = i % 5 == 0 ? 0.65 : 0.2
+                    context.stroke(
+                        curve,
+                        with: .linearGradient(
+                            Gradient(colors: spectrum),
+                            startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)),
+                        lineWidth: i % 5 == 0 ? 2 : 1)
+                }
+            }
+        }
+        .clipped()
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var model: Controller
     @State var tab = 0
@@ -160,7 +189,7 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
-                    Circle().fill(model.connected ? mint : .orange).frame(width: 9, height: 9)
+                    Circle().fill(model.connected ? lilac : .orange).frame(width: 9, height: 9)
                     Text(model.status).font(.system(size: 15, weight: .semibold))
                     Spacer()
                     if !model.battery.isEmpty {
@@ -186,13 +215,24 @@ struct SettingsView: View {
                                 : "Press the center of Triki once to wake it"
                 )
                 .font(.system(size: 14, weight: .medium)).lineLimit(1)
-                .foregroundStyle(model.connected ? mint : .white).padding(.bottom, 14)
+                .foregroundStyle(model.connected ? lilac : .white).padding(.bottom, 14)
                 Readings(meter: model.meter)
             }
-            .padding(22).frame(width: 448).foregroundStyle(.white).background(ink)
+            .padding(22).frame(width: 448).foregroundStyle(.white).background(ControllerBackdrop())
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
-                    Text("Triki Dial").font(.system(size: 25, weight: .bold, design: .rounded))
+                    HStack(spacing: 7) {
+                        Image(systemName: "dial.high.fill").font(.system(size: 18))
+                        Text("Triki Dial").font(.system(size: 21, weight: .heavy, design: .rounded))
+                    }
+                    .foregroundStyle(ink).padding(.vertical, 7).padding(.horizontal, 12)
+                    .background(
+                        lilac,
+                        in: UnevenRoundedRectangle(
+                            topLeadingRadius: 7, bottomLeadingRadius: 7,
+                            bottomTrailingRadius: 25, topTrailingRadius: 25))
+                    Spacer()
+                    Text("For Żabka Triki").font(.callout.weight(.medium)).foregroundStyle(.secondary)
                     Spacer()
                     OptionsButton(options: model.options)
                 }
@@ -213,7 +253,10 @@ struct SettingsView: View {
                 ).foregroundStyle(.secondary).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
             }.padding(24).frame(width: 402)
         }
-        .frame(width: 850, height: 606).background(Color(nsColor: .windowBackgroundColor))
+        .frame(width: 850, height: 606)
+        .background(Color(red: 0.125, green: 0.118, blue: 0.15))
+        .tint(lilac)
+        .environment(\.colorScheme, .dark)
         .sheet(item: $model.editing) { draft in
             Editor(action: draft) { result in
                 if let index = actions.firstIndex(where: { $0.id == result.id }) {
@@ -256,7 +299,7 @@ struct SettingsView: View {
                 } label: {
                     Label("Add action", systemImage: "plus")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderedProminent).tint(Color(red: 0.44, green: 0.25, blue: 0.82))
             }
             ScrollViewReader { reader in
                 ScrollView {
@@ -283,7 +326,7 @@ struct SettingsView: View {
                             }
                             .padding(.horizontal, 9).frame(height: 46)
                             .background(
-                                index == focused ? Color.teal.opacity(0.14) : Color.clear,
+                                index == focused ? lilac.opacity(0.2) : Color.clear,
                                 in: RoundedRectangle(cornerRadius: 10)
                             )
                             .contentShape(Rectangle()).onTapGesture { model.focus = index }.id(index)

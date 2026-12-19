@@ -29,8 +29,8 @@ internal sealed class Dashboard : Form
     readonly Overlay overlay = new();
     readonly Radio radio;
     Motion motion = new();
-    readonly ListBox list = new() { Width = 480, Height = 245, BorderStyle = BorderStyle.None, ItemHeight = 30, DrawMode = DrawMode.OwnerDrawFixed };
-    readonly Label status = new() { AutoSize = true, ForeColor = Color.DarkCyan };
+    readonly ListBox list = new() { Width = 480, Height = 245, BackColor = Overlay.Panel, BorderStyle = BorderStyle.None, ItemHeight = 30, DrawMode = DrawMode.OwnerDrawFixed };
+    readonly Label status = new() { AutoSize = true, ForeColor = Overlay.Lilac };
     readonly Label reading = new() { AutoSize = true };
     readonly ComboBox quick = Dropdown(), strong = Dropdown();
     readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
@@ -45,17 +45,42 @@ internal sealed class Dashboard : Form
         cfg = config;
         Text = "Triki Dial"; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font = new Font("Segoe UI", 10); StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(570, 600); FormBorderStyle = FormBorderStyle.FixedSingle;
+        AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(570, 635); BackColor = Overlay.Ink; ForeColor = Color.White; FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         var body = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), FlowDirection = FlowDirection.TopDown, WrapContents = false };
         Controls.Add(body);
-        body.Controls.Add(new Label { Text = "Triki Dial", Font = new Font("Segoe UI", 20, FontStyle.Bold), AutoSize = true });
+        var header = new Panel { Width = 522, Height = 62 };
+        header.Paint += (_, e) =>
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var brush = new SolidBrush(Overlay.Lilac);
+            g.FillRectangle(brush, 0, 0, 150, 48);
+            g.FillEllipse(brush, 126, 0, 48, 48);
+            using var title = new Font("Segoe UI", 26, FontStyle.Bold, GraphicsUnit.Pixel);
+            g.DrawString("Triki Dial", title, Brushes.Black, 21, 6);
+            using var gradient = Overlay.Spectrum(header.ClientRectangle);
+            using var pen = new Pen(gradient, 1.5f);
+            for (int i = 0; i < 10; i++)
+                g.DrawBezier(pen, 178, 30 + i * 3, 244, -10 + i, 274, 65 - i * 3, 360, 10 + i);
+            g.DrawString("For Żabka Triki", Font, Brushes.White, 393, 15);
+        };
+        body.Controls.Add(header);
         body.Controls.Add(status);
         var tabs = new TabControl { Width = 522, Height = 430 };
+        tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
+        tabs.DrawItem += (_, e) =>
+        {
+            bool selected = tabs.SelectedIndex == e.Index;
+            using var fill = new SolidBrush(selected ? Overlay.Lilac : Overlay.Panel);
+            e.Graphics.FillRectangle(fill, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, tabs.TabPages[e.Index].Text, Font, e.Bounds,
+                selected ? Overlay.Ink : Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        };
         body.Controls.Add(tabs);
         FlowLayoutPanel Page(string title)
         {
-            var page = new TabPage(title) { BackColor = Color.White };
+            var page = new TabPage(title) { BackColor = Overlay.Panel, ForeColor = Color.White };
             tabs.TabPages.Add(page);
             var stack = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
             page.Controls.Add(stack); return stack;
@@ -65,8 +90,10 @@ internal sealed class Dashboard : Form
         {
             if (e.Index < 0 || e.Index >= cfg.Items.Count) return;
             var entry = cfg.Items[e.Index];
-            e.Graphics.FillRectangle((e.State & DrawItemState.Selected) != 0 ? Brushes.PaleTurquoise : Brushes.White, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, $"{e.Index + 1}     {entry.Name}     ·     {entry.Kind}", Font, e.Bounds, Overlay.Ink, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            bool selected = (e.State & DrawItemState.Selected) != 0;
+            using var fill = new SolidBrush(selected ? Overlay.Lilac : Overlay.Panel);
+            e.Graphics.FillRectangle(fill, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, $"{e.Index + 1}     {entry.Name}     ·     {entry.Kind}", Font, e.Bounds, selected ? Overlay.Ink : Color.White, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         };
         list.DoubleClick += (_, _) => Edit(false);
         wheel.Controls.Add(list);
@@ -114,7 +141,21 @@ internal sealed class Dashboard : Form
     void ShowEditor() { Show(); WindowState = FormWindowState.Normal; Activate(); }
     void Quit() { quit = true; Close(); }
     static ComboBox Dropdown() => new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
-    internal static Button Button(string title, Action click) { var b = new Button { Text = title, AutoSize = true, Height = 32 }; b.Click += (_, _) => click(); return b; }
+    internal static Button Button(string title, Action click)
+    {
+        var b = new Button
+        {
+            Text = title,
+            AutoSize = true,
+            Height = 32,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = title is "Add action" or "Save action" ? Overlay.Lilac : Color.FromArgb(59, 52, 73),
+            ForeColor = title is "Add action" or "Save action" ? Overlay.Ink : Color.White
+        };
+        b.FlatAppearance.BorderSize = 0;
+        b.Click += (_, _) => click();
+        return b;
+    }
     internal static Label Caption(string text) => new() { Text = text, AutoSize = true, Padding = new Padding(0, 5, 0, 4) };
     internal static FlowLayoutPanel Row(params Control[] controls) { var f = new FlowLayoutPanel { AutoSize = true, WrapContents = false }; f.Controls.AddRange(controls); return f; }
     CheckBox Toggle(string name, bool value, Action<bool> apply)

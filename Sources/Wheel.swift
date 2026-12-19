@@ -1,8 +1,15 @@
 import AppKit
 import SwiftUI
 
-let mint = Color(red: 0.41, green: 0.96, blue: 0.78)
-let ink = Color(red: 0.055, green: 0.09, blue: 0.12)
+let lilac = Color(red: 0.71, green: 0.55, blue: 1)
+let ink = Color(red: 0.055, green: 0.045, blue: 0.08)
+let spectrum = [
+    Color(red: 0.99, green: 0.53, blue: 0.27),
+    Color(red: 0.91, green: 0.25, blue: 0.79),
+    Color(red: 0.61, green: 0.42, blue: 1),
+    Color(red: 0.2, green: 0.77, blue: 0.91),
+]
+let ribbon = LinearGradient(colors: spectrum, startPoint: .leading, endPoint: .trailing)
 
 private struct DialFace: View {
     var body: some View {
@@ -11,11 +18,15 @@ private struct DialFace: View {
                 .fill(
                     RadialGradient(
                         colors: [
-                            Color(red: 0.12, green: 0.17, blue: 0.21), ink,
-                            Color(red: 0.045, green: 0.065, blue: 0.085),
+                            Color(red: 0.16, green: 0.115, blue: 0.23), ink,
+                            Color(red: 0.12, green: 0.08, blue: 0.19),
                         ], center: .center, startRadius: 16, endRadius: 248)
                 )
-                .overlay(Circle().stroke(.white.opacity(0.14), lineWidth: 1))
+                .overlay(
+                    Circle().strokeBorder(
+                        AngularGradient(colors: spectrum + [spectrum[0]], center: .center),
+                        lineWidth: 2)
+                )
             Canvas { context, size in
                 context.translateBy(x: size.width / 2, y: size.height / 2)
                 for i in 0..<120 {
@@ -49,9 +60,9 @@ struct VolumeDial: View {
             ZStack {
                 Circle().stroke(.white.opacity(0.11), lineWidth: 18)
                 Circle().trim(from: 0, to: amount)
-                    .stroke(mint, lineWidth: 18)
+                    .stroke(ribbon, lineWidth: 18)
                     .rotationEffect(.degrees(-90))
-                Circle().fill(mint).frame(width: 8, height: 8).shadow(color: mint, radius: 6)
+                Circle().fill(.white).frame(width: 9, height: 9).shadow(color: lilac, radius: 5)
                     .offset(y: -224).rotationEffect(.degrees(amount * 360))
                     .opacity(value == 0 ? 0 : 1)
             }
@@ -71,7 +82,7 @@ struct VolumeDial: View {
                     Image(systemName: "plus")
                     Image(systemName: "arrow.clockwise")
                 }.font(.system(size: 19, weight: .semibold))
-            }.foregroundStyle(mint)
+            }.foregroundStyle(lilac)
         }
         .frame(width: 466, height: 466)
         .accessibilityElement(children: .ignore)
@@ -100,7 +111,7 @@ struct Wheel: View {
         ZStack {
             DialFace()
             Circle().stroke(.white.opacity(0.11), lineWidth: 1).frame(width: 235, height: 235)
-            Circle().fill(mint).frame(width: 8, height: 8).shadow(color: mint, radius: 6)
+            Circle().fill(.white).frame(width: 9, height: 9).shadow(color: lilac, radius: 5)
                 .offset(point((Double(index - start) + fraction) * angle, 224))
             ForEach(start..<(start + count), id: \.self) { i in
                 let selected = i == index
@@ -114,8 +125,8 @@ struct Wheel: View {
                     }
                     .frame(width: 95, height: 78)
                     .foregroundStyle(selected ? ink : Color.white.opacity(0.89))
-                    .background(selected ? mint : Color.clear, in: RoundedRectangle(cornerRadius: 21))
-                    .shadow(color: selected ? mint.opacity(0.16) : .clear, radius: 11)
+                    .background(selected ? lilac : Color.clear, in: RoundedRectangle(cornerRadius: 21))
+                    .shadow(color: selected ? lilac.opacity(0.34) : .clear, radius: 11)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -124,7 +135,7 @@ struct Wheel: View {
             VStack(spacing: 10) {
                 Text("\(index + 1) / \(actions.count)")
                     .font(.system(size: 13, weight: .bold, design: .rounded)).tracking(1.7)
-                    .foregroundStyle(mint)
+                    .foregroundStyle(lilac)
                 Text(current.name)
                     .font(.system(size: 28, weight: .semibold, design: .rounded))
                     .lineLimit(2).minimumScaleFactor(0.65).multilineTextAlignment(.center)
@@ -138,7 +149,7 @@ struct Wheel: View {
                     Image(systemName: "arrow.counterclockwise")
                     Text("Turn").font(.system(size: 14, weight: .medium))
                     Image(systemName: "arrow.clockwise")
-                }.foregroundStyle(mint).font(.system(size: 17, weight: .medium))
+                }.foregroundStyle(lilac).font(.system(size: 17, weight: .medium))
             }.allowsHitTesting(false)
         }
         .foregroundStyle(.white)
@@ -169,7 +180,8 @@ struct Overlay: View {
     private func hint(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 14, weight: .medium))
-            .padding(.vertical, 8).padding(.horizontal, 17).background(ink, in: Capsule())
+            .padding(.vertical, 8).padding(.horizontal, 17).background(ink, in: Capsule()).overlay(
+                Capsule().stroke(lilac.opacity(0.45), lineWidth: 1))
     }
 
     var body: some View {
@@ -188,17 +200,19 @@ struct Overlay: View {
                     ZStack {
                         Circle().stroke(.white.opacity(0.2), lineWidth: 3)
                         Circle().trim(from: 0, to: progress).stroke(
-                            mint, style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                            lilac, style: StrokeStyle(lineWidth: 3, lineCap: .round)
                         )
                         .rotationEffect(.degrees(-90))
                         Image(systemName: "dial.medium.fill").font(.system(size: 21))
                     }.frame(width: 44, height: 44)
                     Text("Keep holding to open").font(.headline)
-                }.padding(16).background(ink, in: Capsule())
+                }.padding(16).background(ink, in: Capsule()).overlay(
+                    Capsule().stroke(lilac.opacity(0.45), lineWidth: 1))
             case .toast(let icon, let message):
                 Label(message, systemImage: icon)
                     .font(.system(size: 17, weight: .semibold))
-                    .padding(.vertical, 16).padding(.horizontal, 22).background(ink, in: Capsule())
+                    .padding(.vertical, 16).padding(.horizontal, 22).background(ink, in: Capsule()).overlay(
+                        Capsule().stroke(lilac.opacity(0.45), lineWidth: 1))
             }
         }
         .foregroundStyle(.white)

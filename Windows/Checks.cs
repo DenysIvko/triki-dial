@@ -10,6 +10,8 @@ internal static class Checks
         using var editor = new Editor(new Entry("Volume", Kind.Volume));
         var cfg = new Config { FirstRun = false, Daily = false };
         using var dashboard = new Dashboard(cfg, false);
+        using (var preview = new Bitmap(dashboard.Width, dashboard.Height))
+            dashboard.DrawToBitmap(preview, dashboard.ClientRectangle);
         var decoder = new Decoder();
         var frames = decoder.Read([34, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8]).ToList();
         if (frames.Count != 1 || !frames[0].Down || cfg.Items[0].Kind != Kind.Volume || view.Width <= 0) return 1;
@@ -59,7 +61,8 @@ internal static class Checks
             Overlay.PaintVolumeRing(g, filled * 25);
             for (int i = 0; i < points.Length; i++)
             {
-                bool lit = image.GetPixel(points[i].X, points[i].Y).ToArgb() == Overlay.Mint.ToArgb();
+                var color = image.GetPixel(points[i].X, points[i].Y);
+                bool lit = color.R > 150 || color.B > 150;
                 if (lit != (i < filled)) return 14;
             }
         }
