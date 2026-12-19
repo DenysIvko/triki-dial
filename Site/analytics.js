@@ -68,6 +68,10 @@
     else stop();
   }
 
+  window.addEventListener('storage', event => {
+    if (active && (event.key === key || event.key === null) && savedChoice() !== true) stop();
+  });
+
   manage.hidden = false;
   manage.onclick = () => { panel.hidden = false; decline.focus({preventScroll: true}); };
   panel.querySelector('a').onclick = () => { document.getElementById('privacy').open = true; };
