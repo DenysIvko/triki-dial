@@ -12,4 +12,6 @@
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Connect to your Triki controller to read button presses and turns for your shortcut wheel.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Connect to the Chromecast you paired for playback and volume control.</string>
+<key>NSBonjourServices</key><array><string>_googlecast._tcp</string></array>
 </dict></plist>

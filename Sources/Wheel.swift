@@ -57,6 +57,7 @@ struct VolumeDial: View {
     let value: Int
     let position: Double
     var brightness = false
+    var tv = false
 
     private var speaker: String {
         switch value {
@@ -79,9 +80,9 @@ struct VolumeDial: View {
             .frame(width: 366, height: 366)
             DialPointer(turns: position)
             VStack(spacing: 10) {
-                Image(systemName: brightness ? "sun.max.fill" : speaker)
+                Image(systemName: brightness ? "sun.max.fill" : (tv ? "tv" : speaker))
                     .font(.system(size: 35, weight: .medium)).frame(height: 42)
-                Text(brightness ? "BRIGHTNESS" : "VOLUME").tracking(2.2)
+                Text(brightness ? "BRIGHTNESS" : (tv ? "TV VOLUME" : "VOLUME")).tracking(2.2)
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                 Text("\(value)%").font(.system(size: 82, weight: .semibold, design: .rounded))
                     .monospacedDigit().foregroundStyle(.white)
@@ -96,7 +97,7 @@ struct VolumeDial: View {
         }
         .frame(width: 466, height: 466)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(brightness ? "Brightness" : "Volume")
+        .accessibilityLabel(brightness ? "Brightness" : (tv ? "TV volume" : "Volume"))
         .accessibilityValue("\(value)%")
     }
 }
@@ -172,6 +173,7 @@ enum Display {
 }
 
 final class DialState: ObservableObject {
+    var tv = false
     @Published var display: Display = .hidden
     @Published var index = 0
     @Published var fraction = 0.0
@@ -198,7 +200,7 @@ struct Overlay: View {
                     actions: state.actions, index: state.index, fraction: state.fraction, held: state.held)
                 hint("Hold 1 second to cancel")
             case .level(let value, let position, let brightness):
-                VolumeDial(value: value, position: position, brightness: brightness)
+                VolumeDial(value: value, position: position, brightness: brightness, tv: state.tv)
                 hint("Click to finish")
             case .hold(let progress):
                 HStack(spacing: 14) {

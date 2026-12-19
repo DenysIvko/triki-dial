@@ -74,6 +74,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             entry.target = self
         }
         add(model.connected ? "\(model.status)  \(model.battery)" : model.connectionHint, nil)
+        if let route = model.cast.route {
+            add("Chromecast · Volume \(route.level)%", nil)
+        }
         if !model.connected {
             add(model.paused ? "Connect" : "Reconnect now", #selector(reconnect))
         }
@@ -119,7 +122,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func reconnect() { model.reconnect() }
     @objc func quit() { NSApp.terminate(nil) }
 
-    func applicationWillTerminate(_ notification: Notification) { model.radio.pause(true) }
+    func applicationWillTerminate(_ notification: Notification) { model.cast.stop(); model.radio.pause(true) }
 }
 
 let app = NSApplication.shared

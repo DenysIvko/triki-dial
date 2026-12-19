@@ -12,6 +12,10 @@ internal static class Checks
         using var dashboard = new Dashboard(cfg, false);
         using (var preview = new Bitmap(dashboard.Width, dashboard.Height))
             dashboard.DrawToBitmap(preview, dashboard.ClientRectangle);
+        if (CastRoute.Parse("cast 0123456789abcdef 60")?.Level != 60 ||
+            CastRoute.Parse("cast 0123456789abcdef 120") != null || CastRoute.Parse("local") != null ||
+            CastRoute.Command(Kind.PlayPause) != "toggle" || CastRoute.Command(Kind.Next) != "next" ||
+            CastRoute.Command(Kind.Brightness) != null || CastRoute.Command(Kind.Shortcut) != null) return 31;
         var decoder = new Decoder();
         var frames = decoder.Read([34, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8]).ToList();
         if (frames.Count != 1 || !frames[0].Down || cfg.Items[0].Kind != Kind.Volume || view.Width <= 0) return 1;
