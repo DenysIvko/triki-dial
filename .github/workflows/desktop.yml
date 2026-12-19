@@ -1,0 +1,104 @@
+name: Desktop
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./test.sh
+      - run: ./package-mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macOS-universal
+          path: dist/*.dmg
+          if-no-files-found: error
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Build self-contained executable
+        run: dotnet publish Windows -c Release -r win-x64 --self-contained true -p:DebugType=None -o .build/portable
+      - name: Include dependency notices
+        run: |
+          $notices = New-Item -ItemType Directory -Path .build/portable/Notices
+          Copy-Item Windows/NAudio-LICENSE.txt $notices
+          $runtime = (Get-Content .build/portable/TrikiDial.runtimeconfig.json -Raw | ConvertFrom-Json).runtimeOptions.includedFrameworks
+          foreach ($item in $runtime) {
+            $name = $item.name.ToLowerInvariant() + ".runtime.win-x64"
+            $root = Join-Path $env:USERPROFILE ".nuget/packages/$name/$($item.version)"
+            Get-ChildItem $root -File | Where-Object Name -Match '^(LICENSE|THIRD-PARTY-NOTICES)' | ForEach-Object {
+              Copy-Item $_.FullName (Join-Path $notices "$name-$($_.Name)")
+            }
+          }
+      - name: Package per-user setup
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DDialVersion=$v" Windows\installer.iss
+      - name: Install, check gestures and UI, uninstall
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP 'TrikiTest'
+          $install = Start-Process dist\Triki-Dial-Windows-x64-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES',"/DIR=$folder" -PassThru -Wait
+          if ($install.ExitCode) { throw "Setup failed $($install.ExitCode)" }
+          $check = Start-Process "$folder\TrikiDial.exe" -ArgumentList '--self-test' -PassThru -Wait
+          if ($check.ExitCode) {
+            if (Test-Path "$env:TEMP\triki-check.txt") { Get-Content "$env:TEMP\triki-check.txt" }
+            Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | Where-Object Message -Match 'TrikiDial' | Select-Object -ExpandProperty Message
+            throw "Smoke test failed $($check.ExitCode)"
+          }
+          Start-Process "$folder\unins000.exe" -ArgumentList '/VERYSILENT' -Wait
+          if (Test-Path "$folder\TrikiDial.exe") { throw 'Uninstall failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows-x64
+          path: dist/*.exe
+          if-no-files-found: error
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish stable installers and SHA-256 checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if gh release view "v$version" >/dev/null 2>&1; then exit 0; fi
+          (cd dist && sha256sum -- *.exe *.dmg > SHA256SUMS.txt)
+          gh release create "v$version" dist/* --target "$GITHUB_SHA" --title "Triki Dial $version" --notes-file Docs/Release.md
+  site:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: Site
+      - id: deploy
+        uses: actions/deploy-pages@v4
