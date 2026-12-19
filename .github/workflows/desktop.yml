@@ -29,7 +29,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Build self-contained executable
-        run: dotnet publish Windows -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o .build/portable
+        run: dotnet publish Windows -c Release -r win-x64 --self-contained true -p:DebugType=None -o .build/portable
       - name: Package per-user setup
         run: |
           $v = (Get-Content VERSION -Raw).Trim()
@@ -40,7 +40,11 @@ jobs:
           $install = Start-Process dist\Triki-Dial-Windows-x64-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES',"/DIR=$folder" -PassThru -Wait
           if ($install.ExitCode) { throw "Setup failed $($install.ExitCode)" }
           $check = Start-Process "$folder\TrikiDial.exe" -ArgumentList '--self-test' -PassThru -Wait
-          if ($check.ExitCode) { throw "Smoke test failed $($check.ExitCode)" }
+          if ($check.ExitCode) {
+            if (Test-Path "$env:TEMP\triki-check.txt") { Get-Content "$env:TEMP\triki-check.txt" }
+            Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | Where-Object Message -Match 'TrikiDial' | Select-Object -ExpandProperty Message
+            throw "Smoke test failed $($check.ExitCode)"
+          }
           Start-Process "$folder\unins000.exe" -ArgumentList '/VERYSILENT' -Wait
           if (Test-Path "$folder\TrikiDial.exe") { throw 'Uninstall failed' }
       - uses: actions/upload-artifact@v4

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Triki Dial - Bluetooth shortcuts for Mac and Windows</title>
+  <meta name="description" content="Turn your Żabka Triki into a wireless shortcut wheel. Open apps, play music and adjust volume from your desk.">
+  <link rel="canonical" href="https://triki.kivdra.com/">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="dial.css">
+  <script defer src="dial.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="./"><img src="icon.png" alt="" width="42" height="42">Triki Dial</a>
+    <nav><a href="#setup">Setup</a><a href="https://github.com/DenysIvko/triki-dial">GitHub ↗</a></nav>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="copy">
+        <p class="eyebrow"><i></i> FOR THE ŻABKA TRIKI</p>
+        <h1>One little dial.<br><em>Your shortcuts.</em></h1>
+        <p class="lead">Hold for a second, turn to choose, then click. Open an app, pause your music or dial in the volume without reaching for your keyboard.</p>
+        <div class="downloads">
+          <a href="https://github.com/DenysIvko/triki-dial/releases/latest/download/Triki-Dial-macOS.dmg">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M1 20h22M12 8v6m-3-3 3 3 3-3"/></svg>
+            <span>Get for macOS<small>Apple silicon &amp; Intel · DMG</small></span>
+          </a>
+          <a href="https://github.com/DenysIvko/triki-dial/releases/latest/download/Triki-Dial-Windows-x64-Setup.exe">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M2 4l9-1v8H2zm11-1.3L22 1v10h-9zM2 13h9v8l-9-1zm11 0h9v10l-9-1.7z"/></svg>
+            <span>Get for Windows<small>Windows 10 &amp; 11 · x64 EXE</small></span>
+          </a>
+        </div>
+        <p class="fine">Free download · No account · <a href="https://github.com/DenysIvko/triki-dial/releases/latest">Release notes &amp; checksums</a></p>
+      </div>
+      <div class="demo">
+        <div class="dial" tabindex="0" role="group" aria-label="Interactive demo. Use arrow keys to turn, Enter to click.">
+          <div class="ticks"></div>
+          <div id="pointer"></div>
+          <div id="items"></div>
+          <button id="center" aria-live="polite">
+            <span id="counter"></span><strong id="selection"></strong><span id="hint"></span>
+          </button>
+        </div>
+        <div class="controls"><button id="prev" aria-label="Turn left">↶</button><span>Try the wheel</span><button id="next" aria-label="Turn right">↷</button></div>
+      </div>
+    </section>
+    <section id="setup">
+      <p class="eyebrow">GET STARTED</p>
+      <h2>From bottle cap to remote.</h2>
+      <div class="steps">
+        <article><b>01</b><h3>Install Triki Dial</h3><p>On macOS 14 or later, drag the app into Applications. On Windows, run Setup. Both builds lack verified publisher signatures. Check the release checksum before installing.</p></article>
+        <article><b>02</b><h3>Wake your controller</h3><p>Close Żappka and allow Bluetooth. Press the center of your Triki once. The desktop app finds it directly, even if it doesn't appear in your Bluetooth list.</p></article>
+        <article><b>03</b><h3>Make it yours</h3><p>Choose Edit wheel in the menu bar or system tray. Add programs, websites and key combinations. On Mac, you can also run Apple Shortcuts.</p></article>
+      </div>
+    </section>
+    <section id="tips">
+      <details><summary>How do I control music?</summary><p>Choose Play/Pause to toggle playback. Choose Volume and turn the dial. Click to finish or wait four seconds. You can adjust the timeout and step size. On a Mac, media keys may require Accessibility access.</p></details>
+      <details><summary>How do I cancel or reconnect?</summary><p>Hold again for a second to close the wheel. The default idle period is 15 minutes to save battery. Press once to wake the cap, or choose Reconnect if it's still going to sleep.</p></details>
+      <details><summary>What stays on my computer?</summary><p>Your controller data, gestures and shortcuts stay local. The app checks GitHub for new releases once a day. You can disable these checks in settings.</p></details>
+    </section>
+  </main>
+  <footer><span>Independent utility by <a href="https://kivdra.com/">Kivdra</a>. Unaffiliated with Żabka.</span><a href="https://github.com/DenysIvko/triki-dial/issues">Report an issue ↗</a></footer>
+</body>
+</html>

@@ -10,7 +10,11 @@ internal static class Program
     static int Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
-        if (args.Contains("--self-test")) return Checks.Run();
+        if (args.Contains("--self-test"))
+        {
+            try { return Checks.Run(); }
+            catch (Exception ex) { File.WriteAllText(Path.Combine(Path.GetTempPath(), "triki-check.txt"), ex.ToString()); return 10; }
+        }
         using var mutex = new Mutex(true, @"Local\Kivdra.TrikiDial", out bool only);
         if (!only) { MessageBox.Show("Triki Dial is already running. Open it from the notification area."); return 0; }
         try { Application.Run(new Dashboard(Config.Load(), args.Contains("--startup"))); return 0; }

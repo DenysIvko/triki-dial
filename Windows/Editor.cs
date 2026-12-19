@@ -13,7 +13,9 @@ internal sealed class Editor : Form
         var body = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), FlowDirection = FlowDirection.TopDown, WrapContents = false };
         Controls.Add(body);
         var name = new TextBox { Width = 440, Text = entry.Name, PlaceholderText = "Name shown on the wheel" };
-        var type = new ComboBox { Width = 240, DropDownStyle = ComboBoxStyle.DropDownList, DataSource = Enum.GetValues<Kind>(), SelectedItem = entry.Kind };
+        var type = new ComboBox { Width = 240, DropDownStyle = ComboBoxStyle.DropDownList };
+        type.Items.AddRange(Enum.GetValues<Kind>().Cast<object>().ToArray());
+        type.SelectedItem = entry.Kind;
         var target = new TextBox { Width = 310, Text = entry.Target };
         var file = Dashboard.Button("Choose...", () =>
         {

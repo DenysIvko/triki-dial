@@ -19,7 +19,7 @@ WizardStyle=modern
 CloseApplications=yes
 
 [Files]
-Source: "..\.build\portable\TrikiDial.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\.build\portable\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{userprograms}\Triki Dial"; Filename: "{app}\TrikiDial.exe"
