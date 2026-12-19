@@ -89,6 +89,29 @@ internal static class Checks
                 if (lit != (i < filled)) return 14;
             }
         }
+        var writer = new VolumeWriter();
+        using var started = new ManualResetEventSlim();
+        using var resume = new ManualResetEventSlim();
+        using var finished = new ManualResetEventSlim();
+        var writes = new List<int>();
+        writer.Submit(() =>
+        {
+            writes.Add(0);
+            started.Set();
+            if (!resume.Wait(3000)) throw new TimeoutException("UI blocked by audio driver");
+        });
+        if (!started.Wait(3000)) return 18;
+        for (int i = 1; i <= 100; i++)
+        {
+            int level = i;
+            writer.Submit(() =>
+            {
+                writes.Add(level);
+                if (level == 100) finished.Set();
+            });
+        }
+        resume.Set();
+        if (!finished.Wait(3000) || !writes.SequenceEqual([0, 100])) return 19;
         return 0;
     }
 }

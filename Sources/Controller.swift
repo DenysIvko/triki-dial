@@ -28,6 +28,7 @@ final class Controller: ObservableObject {
     @Published var paused = false
     let options = AppOptions()
     private var volume: (motion: VolumeMotion, output: Media.Output)?
+    private let volumeWriter = VolumeWriter()
     @Published var recent = "Ready"
     @Published var focus = 0
     @Published var editing: Action? {
@@ -214,16 +215,19 @@ final class Controller: ObservableObject {
         guard var dial = volume else { return }
         let previous = dial.motion.level
         dial.motion.turn(travel)
-        if dial.motion.level != previous {
-            guard dial.output.set(dial.motion.level) else {
-                dismiss()
-                hud.toast("Check the audio output and try again", icon: "speaker.slash")
-                return
-            }
-            recent = "Volume · \(dial.motion.level)%"
-        }
         volume = dial
-        hud.state.display = .volume(dial.motion.level, position: dial.motion.position)
+        let level = dial.motion.level
+        hud.state.display = .volume(level, position: dial.motion.position)
+        guard level != previous else { return }
+        recent = "Volume · \(level)%"
+        volumeWriter.submit { [weak self, output = dial.output] in
+            guard !output.set(level) else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.volume?.output.session == output.session else { return }
+                self.dismiss()
+                self.hud.toast("Check the audio output and try again", icon: "speaker.slash")
+            }
+        }
     }
 
     private func perform(_ action: Action) {
