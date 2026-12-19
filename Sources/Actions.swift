@@ -10,18 +10,6 @@ enum Kind: String, Codable, CaseIterable {
     case play = "Play/Pause"
     case shortcut = "Apple Shortcut"
 
-    // Raw values are part of the saved settings format.
-    var title: String {
-        switch self {
-        case .file: return "Aplikacja lub plik"
-        case .web: return "Strona internetowa"
-        case .key: return "Skrót klawiszowy"
-        case .volume: return "Głośność"
-        case .play: return "Odtwórz/pauza"
-        case .shortcut: return "Skrót Apple"
-        }
-    }
-
     var icon: String {
         switch self {
         case .volume: return "speaker.wave.3.fill"
@@ -42,7 +30,7 @@ struct KeyChord: Codable, Equatable {
     init?(_ event: NSEvent) {
         let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let names: [UInt16: String] = [
-            36: "↩", 48: "⇥", 49: "Spacja", 51: "⌫", 53: "Esc", 123: "←", 124: "→", 125: "↓", 126: "↑",
+            36: "↩", 48: "⇥", 49: "Space", 51: "⌫", 53: "Esc", 123: "←", 124: "→", 125: "↓", 126: "↑",
             122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8",
             101: "F9", 109: "F10", 103: "F11", 111: "F12",
         ]
@@ -58,12 +46,12 @@ struct KeyChord: Codable, Equatable {
     func send() -> String? {
         guard AXIsProcessTrusted() else {
             _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-            return "Zezwól na dostęp w ustawieniach dostępności"
+            return "Allow Triki Dial in Accessibility"
         }
         guard let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
             let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
         else {
-            return "Nie udało się wysłać skrótu"
+            return "Could not send shortcut"
         }
         down.flags = CGEventFlags(rawValue: flags)
         up.flags = down.flags
@@ -80,30 +68,13 @@ struct Action: Codable, Identifiable, Equatable {
     var target = ""
     var chord: KeyChord?
 
-    // Only translate built-in labels. Leave the stored name and target intact.
-    var displayName: String {
-        if (kind == .volume || kind == .play) && name == kind.rawValue { return kind.title }
-        if kind == .file && target == "/System/Applications/\(name).app" {
-            return [
-                "Notes": "Notatki", "Calendar": "Kalendarz", "Calculator": "Kalkulator", "Shortcuts": "Skróty",
-            ][name] ?? name
-        }
-        return name
-    }
-
-    var forEditing: Self {
-        var copy = self
-        copy.name = displayName
-        return copy
-    }
-
     var detail: String {
         switch kind {
-        case .volume: return "Obróć, aby zmienić głośność"
-        case .play: return "Włącz lub wstrzymaj odtwarzanie"
+        case .volume: return "Turn to adjust output"
+        case .play: return "Toggle media playback"
         case .web: return URL(string: target)?.host ?? target
         case .file: return URL(fileURLWithPath: target).lastPathComponent
-        case .key: return chord?.display ?? "Nagraj skrót"
+        case .key: return chord?.display ?? "Record keys"
         case .shortcut: return target
         }
     }
@@ -122,21 +93,21 @@ struct Action: Codable, Identifiable, Equatable {
     }
 
     func run(completion: @escaping (String?) -> Void) {
-        guard valid else { return completion("Sprawdź akcję w ustawieniach") }
+        guard valid else { return completion("Check this action in Settings") }
         switch kind {
-        case .volume: return completion("Obróć Triki, aby zmienić głośność")
+        case .volume: return completion("Use the controller to adjust volume")
         case .play: return completion(Media.playPause())
         case .key:
             guard
                 NSWorkspace.shared.frontmostApplication?.processIdentifier
                     != ProcessInfo.processInfo.processIdentifier
             else {
-                return completion("Najpierw przejdź do właściwej aplikacji")
+                return completion("Switch to the target app first")
             }
             completion(chord?.send())
         case .file, .web:
             let url = kind == .file ? URL(fileURLWithPath: target) : URL(string: target)!
-            completion(NSWorkspace.shared.open(url) ? nil : "Nie udało się otworzyć „\(displayName)”")
+            completion(NSWorkspace.shared.open(url) ? nil : "Could not open \(name)")
         case .shortcut:
             let task = Process()
             task.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
@@ -147,10 +118,10 @@ struct Action: Codable, Identifiable, Equatable {
             task.terminationHandler = { process in
                 DispatchQueue.main.async {
                     completion(
-                        process.terminationStatus == 0 ? nil : "Sprawdź nazwę i uprawnienia w aplikacji Skróty")
+                        process.terminationStatus == 0 ? nil : "Check the name and permissions in Shortcuts")
                 }
             }
-            do { try task.run() } catch { completion("Nie udało się uruchomić aplikacji Skróty") }
+            do { try task.run() } catch { completion("Could not start Shortcuts") }
         }
     }
 }

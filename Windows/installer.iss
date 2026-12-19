@@ -18,9 +18,6 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
 
-[Languages]
-Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
-
 [Files]
 Source: "..\.build\portable\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -31,4 +28,4 @@ Name: "{userprograms}\Triki Dial"; Filename: "{app}\TrikiDial.exe"
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Triki Dial"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
-Filename: "{app}\TrikiDial.exe"; Description: "Uruchom Triki Dial"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\TrikiDial.exe"; Description: "Launch Triki Dial"; Flags: nowait postinstall skipifsilent

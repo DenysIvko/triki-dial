@@ -9,7 +9,6 @@ internal static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
         ApplicationConfiguration.Initialize();
         if (args.Contains("--self-test"))
         {
@@ -17,7 +16,7 @@ internal static class Program
             catch (Exception ex) { File.WriteAllText(Path.Combine(Path.GetTempPath(), "triki-check.txt"), ex.ToString()); return 10; }
         }
         using var mutex = new Mutex(true, @"Local\Kivdra.TrikiDial", out bool only);
-        if (!only) { MessageBox.Show("Triki Dial już działa. Otwórz aplikację z zasobnika systemowego."); return 0; }
+        if (!only) { MessageBox.Show("Triki Dial is already running. Open it from the notification area."); return 0; }
         try { Application.Run(new Dashboard(Config.Load(), args.Contains("--startup"))); return 0; }
         catch (Exception ex) { MessageBox.Show(ex.Message, "Triki Dial"); return 1; }
     }
@@ -46,7 +45,7 @@ internal sealed class Dashboard : Form
         cfg = config;
         Text = "Triki Dial"; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font = new Font("Segoe UI", 10); StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(570, 660); BackColor = Overlay.Ink; ForeColor = Color.White; FormBorderStyle = FormBorderStyle.FixedSingle;
+        AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(570, 635); BackColor = Overlay.Ink; ForeColor = Color.White; FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         var body = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), FlowDirection = FlowDirection.TopDown, WrapContents = false };
         Controls.Add(body);
@@ -64,7 +63,7 @@ internal sealed class Dashboard : Form
             using var pen = new Pen(gradient, 1.5f);
             for (int i = 0; i < 10; i++)
                 g.DrawBezier(pen, 178, 30 + i * 3, 244, -10 + i, 274, 65 - i * 3, 360, 10 + i);
-            g.DrawString("Triki z Żabki", Font, Brushes.White, 393, 15);
+            g.DrawString("For Żabka Triki", Font, Brushes.White, 393, 15);
         };
         body.Controls.Add(header);
         body.Controls.Add(status);
@@ -86,7 +85,7 @@ internal sealed class Dashboard : Form
             var stack = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
             page.Controls.Add(stack); return stack;
         }
-        var wheel = Page("Koło"); var gestures = Page("Gesty"); var app = Page("Urządzenie i aplikacja");
+        var wheel = Page("Wheel"); var gestures = Page("Gestures"); var app = Page("Device and app");
         list.DrawItem += (_, e) =>
         {
             if (e.Index < 0 || e.Index >= cfg.Items.Count) return;
@@ -94,36 +93,36 @@ internal sealed class Dashboard : Form
             bool selected = (e.State & DrawItemState.Selected) != 0;
             using var fill = new SolidBrush(selected ? Overlay.Lilac : Overlay.Panel);
             e.Graphics.FillRectangle(fill, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, $"{e.Index + 1}     {entry}     ·     {entry.Kind.Title()}", Font, e.Bounds, selected ? Overlay.Ink : Color.White, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, $"{e.Index + 1}     {entry.Name}     ·     {entry.Kind}", Font, e.Bounds, selected ? Overlay.Ink : Color.White, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         };
         list.DoubleClick += (_, _) => Edit(false);
         wheel.Controls.Add(list);
-        wheel.Controls.Add(Row(Button("Dodaj akcję", () => Edit(true)), Button("Edytuj", () => Edit(false)), Button("W górę", () => MoveItem(-1)), Button("W dół", () => MoveItem(1)), Button("Usuń", Remove)));
-        wheel.Controls.Add(Caption("Wybierz „Głośność”, obróć i kliknij, aby zakończyć."));
-        gestures.Controls.Add(Row(Caption("Przytrzymaj (s)"), Number(1, 5, cfg.Hold, x => cfg.Hold = x, .5), Caption("Obrót na pozycję (°)"), Number(10, 60, cfg.Degrees, x => cfg.Degrees = (int)x, 5)));
-        gestures.Controls.Add(Toggle("Odwróć kierunek obrotu", cfg.Reverse, x => cfg.Reverse = x));
-        gestures.Controls.Add(Toggle("Odwróć kontroler, aby anulować", cfg.Flip, x => cfg.Flip = x));
-        gestures.Controls.Add(Row(Caption("Podwójne kliknięcie"), quick));
-        gestures.Controls.Add(Row(Caption("Mocne kliknięcie"), strong));
-        gestures.Controls.Add(Row(Caption("Próg wstrząsu (g)"), Number(.1, 4, cfg.Threshold, x => cfg.Threshold = x, .1)));
+        wheel.Controls.Add(Row(Button("Add action", () => Edit(true)), Button("Edit", () => Edit(false)), Button("Up", () => MoveItem(-1)), Button("Down", () => MoveItem(1)), Button("Remove", Remove)));
+        wheel.Controls.Add(Caption("Select Volume, then turn. Click once to exit."));
+        gestures.Controls.Add(Row(Caption("Hold (seconds)"), Number(1, 5, cfg.Hold, x => cfg.Hold = x, .5), Caption("Degrees per item"), Number(10, 60, cfg.Degrees, x => cfg.Degrees = (int)x, 5)));
+        gestures.Controls.Add(Toggle("Reverse rotation", cfg.Reverse, x => cfg.Reverse = x));
+        gestures.Controls.Add(Toggle("Flip to cancel", cfg.Flip, x => cfg.Flip = x));
+        gestures.Controls.Add(Row(Caption("Double-click"), quick));
+        gestures.Controls.Add(Row(Caption("Strong click"), strong));
+        gestures.Controls.Add(Row(Caption("Impact threshold (g)"), Number(.1, 4, cfg.Threshold, x => cfg.Threshold = x, .1)));
         gestures.Controls.Add(reading);
-        gestures.Controls.Add(Row(Caption("Czas regulacji (s)"), Number(2, 10, cfg.Timeout, x => cfg.Timeout = (int)x), Caption("Krok (%)"), Number(1, 5, cfg.Step, x => cfg.Step = (int)x)));
+        gestures.Controls.Add(Row(Caption("Volume timeout (s)"), Number(2, 10, cfg.Timeout, x => cfg.Timeout = (int)x), Caption("Step (%)"), Number(1, 5, cfg.Step, x => cfg.Step = (int)x)));
         quick.SelectedIndexChanged += (_, _) => { if (!updating) { cfg.Double = (quick.SelectedItem as Entry)?.Id; Changed(); } };
         strong.SelectedIndexChanged += (_, _) => { if (!updating) { cfg.Strong = (strong.SelectedItem as Entry)?.Id; Changed(); } };
         RefreshList(0);
         if (cfg.FirstRun) { Config.Login = true; cfg.FirstRun = false; cfg.Save(); }
-        app.Controls.Add(Toggle("Uruchamiaj po zalogowaniu", Config.Login, x => Config.Login = x));
-        app.Controls.Add(Toggle("Codziennie sprawdzaj aktualizacje", cfg.Daily, x => cfg.Daily = x));
-        app.Controls.Add(Row(Button("Sprawdź aktualizacje", () => CheckUpdate(false)), Caption($"Wersja {version.ToString(3)}")));
-        app.Controls.Add(Row(Caption("Uśpij po (min, 0 = nigdy)"), Number(0, 60, cfg.Sleep, x => cfg.Sleep = (int)x, 5)));
+        app.Controls.Add(Toggle("Open at login", Config.Login, x => Config.Login = x));
+        app.Controls.Add(Toggle("Check GitHub daily for updates", cfg.Daily, x => cfg.Daily = x));
+        app.Controls.Add(Row(Button("Check for updates", () => CheckUpdate(false)), Caption($"Version {version.ToString(3)}")));
+        app.Controls.Add(Row(Caption("Rest after idle minutes (0 = never)"), Number(0, 60, cfg.Sleep, x => cfg.Sleep = (int)x, 5)));
         radio = new Radio(this, cfg, msg => { status.Text = msg; motion = new(); adjusting = false; overlay.Dismiss(); }, SampleReceived);
-        app.Controls.Add(Row(Button("Połącz ponownie", () => radio.Start()), Button("Rozłącz", radio.Stop), Button("Zapomnij", () => { radio.Stop(); cfg.Address = 0; cfg.Save(); })));
-        app.Controls.Add(Button("Zakończ Triki Dial", Quit));
-        body.Controls.Add(Caption("Przytrzymaj przez 1 s, puść, obróć i kliknij, aby uruchomić akcję.\nPrzytrzymaj ponownie, aby anulować. Po zamknięciu okna\nTriki Dial nadal działa w zasobniku systemowym."));
+        app.Controls.Add(Row(Button("Reconnect", () => radio.Start()), Button("Disconnect", radio.Stop), Button("Forget", () => { radio.Stop(); cfg.Address = 0; cfg.Save(); })));
+        app.Controls.Add(Button("Quit Triki Dial", Quit));
+        body.Controls.Add(Caption("Hold for 1 second by default. Release, turn and click to run.\nHold again to cancel. Closing this window keeps Triki Dial in the tray."));
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Edytuj koło", null, (_, _) => ShowEditor());
-        menu.Items.Add("Połącz ponownie", null, (_, _) => radio.Start());
-        menu.Items.Add("Sprawdź aktualizacje", null, (_, _) => CheckUpdate(false));
+        menu.Items.Add("Edit wheel", null, (_, _) => ShowEditor());
+        menu.Items.Add("Reconnect", null, (_, _) => radio.Start());
+        menu.Items.Add("Check for updates", null, (_, _) => CheckUpdate(false));
         menu.Items.Add("Quit", null, (_, _) => Quit());
         tray = new() { Icon = Icon, Text = "Triki Dial", ContextMenuStrip = menu, Visible = true };
         tray.DoubleClick += (_, _) => ShowEditor();
@@ -150,8 +149,8 @@ internal sealed class Dashboard : Form
             AutoSize = true,
             Height = 32,
             FlatStyle = FlatStyle.Flat,
-            BackColor = title is "Dodaj akcję" or "Zapisz akcję" ? Overlay.Lilac : Color.FromArgb(59, 52, 73),
-            ForeColor = title is "Dodaj akcję" or "Zapisz akcję" ? Overlay.Ink : Color.White
+            BackColor = title is "Add action" or "Save action" ? Overlay.Lilac : Color.FromArgb(59, 52, 73),
+            ForeColor = title is "Add action" or "Save action" ? Overlay.Ink : Color.White
         };
         b.FlatAppearance.BorderSize = 0;
         b.Click += (_, _) => click();
@@ -176,7 +175,7 @@ internal sealed class Dashboard : Form
         list.Items.Clear(); list.Items.AddRange(cfg.Items.ToArray()); list.SelectedIndex = at;
         foreach (var box in new[] { quick, strong })
         {
-            box.Items.Clear(); box.Items.Add("Wyłączone"); box.Items.AddRange(cfg.Items.ToArray());
+            box.Items.Clear(); box.Items.Add("Off"); box.Items.AddRange(cfg.Items.ToArray());
             box.SelectedIndex = 1 + cfg.Items.FindIndex(x => x.Id == (box == quick ? cfg.Double : cfg.Strong));
         }
         updating = false;
@@ -203,7 +202,7 @@ internal sealed class Dashboard : Form
     void Remove()
     {
         int i = list.SelectedIndex; if (i < 0 || cfg.Items.Count <= 1) return;
-        if (MessageBox.Show(this, "Usunąć tę akcję z koła?", "Triki Dial", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        if (MessageBox.Show(this, "Remove this wheel action?", "Triki Dial", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         var id = cfg.Items[i].Id;
         if (cfg.Double == id) cfg.Double = null; if (cfg.Strong == id) cfg.Strong = null;
         cfg.Items.RemoveAt(i); RefreshList(Math.Min(i, cfg.Items.Count - 1)); Changed();
@@ -213,7 +212,7 @@ internal sealed class Dashboard : Form
     {
         if (editing || locked) return;
         var command = motion.Feed(s, Radio.Time, cfg, adjusting);
-        if (Visible && !motion.Pressed && motion.Impact != 0) reading.Text = $"Ostatni wstrząs   {motion.Impact:0.00} g";
+        if (Visible && !motion.Pressed && motion.Impact != 0) reading.Text = $"Last click impact   {motion.Impact:0.00} g";
         try
         {
             switch (command)
@@ -234,7 +233,7 @@ internal sealed class Dashboard : Form
                     break;
             }
         }
-        catch { Dismiss(); overlay.Draw(cfg.Items, 0, message: "Sprawdź ustawienia akcji."); }
+        catch { Dismiss(); overlay.Draw(cfg.Items, 0, message: "Action unavailable. Check your settings."); }
     }
     void Run(Entry item)
     {
@@ -245,9 +244,9 @@ internal sealed class Dashboard : Form
         Dismiss();
         if (item.Kind == Kind.Keystroke && (original != Actions.GetForegroundWindow() || original == Handle))
         {
-            overlay.Draw(cfg.Items, 0, message: "Przejdź do właściwej aplikacji."); return;
+            overlay.Draw(cfg.Items, 0, message: "Switch to the target app and try again"); return;
         }
-        Actions.Run(item); overlay.Draw(cfg.Items, 0, message: item.ToString());
+        Actions.Run(item); overlay.Draw(cfg.Items, 0, message: item.Name);
     }
     async void CheckUpdate(bool silent)
     {
@@ -261,11 +260,11 @@ internal sealed class Dashboard : Form
             if (tag == null || !tag.StartsWith('v') || !Version.TryParse(tag[1..], out var newest)) throw new IOException();
             if (newest > version)
             {
-                if (MessageBox.Show($"Pobrać Triki Dial {newest} z serwisu GitHub?", "Dostępna aktualizacja", MessageBoxButtons.YesNo) == DialogResult.Yes)
+                if (MessageBox.Show($"Download Triki Dial {newest} from GitHub?", "Update available", MessageBoxButtons.YesNo) == DialogResult.Yes)
                     Actions.Open(Repo + "/releases/latest");
             }
-            else if (!silent) MessageBox.Show("Masz najnowszą wersję Triki Dial.");
+            else if (!silent) MessageBox.Show("Triki Dial is up to date.");
         }
-        catch { if (!silent) MessageBox.Show("Nie udało się sprawdzić aktualizacji. Spróbuj ponownie później."); }
+        catch { if (!silent) MessageBox.Show("Could not check GitHub Releases. Try again later."); }
     }
 }

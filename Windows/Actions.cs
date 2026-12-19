@@ -7,32 +7,10 @@ using NAudio.CoreAudioApi;
 namespace Triki;
 
 internal enum Kind { Volume, PlayPause, File, Website, Keystroke }
-internal static class ActionTitles
-{
-    internal static string Title(this Kind kind) => kind switch
-    {
-        Kind.Volume => "Głośność",
-        Kind.PlayPause => "Odtwórz/pauza",
-        Kind.File => "Aplikacja lub plik",
-        Kind.Website => "Strona internetowa",
-        Kind.Keystroke => "Skrót klawiszowy",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind))
-    };
-}
-
 internal record Entry(string Name, Kind Kind, string Target = "", Keys Chord = Keys.None)
 {
     public Guid Id { get; init; } = Guid.NewGuid();
-    // Keep saved names, target paths and shortcut bindings unchanged.
-    public override string ToString() => (Kind, Name) switch
-    {
-        (Kind.Volume, "Volume") or (Kind.PlayPause, "Play/Pause") => Kind.Title(),
-        (Kind.File, "Explorer") when Path.GetFileName(Target) == "explorer.exe" => "Eksplorator",
-        (Kind.File, "Calculator") when Path.GetFileName(Target) == "calc.exe" => "Kalkulator",
-        (Kind.File, "Notepad") when Path.GetFileName(Target) == "notepad.exe" => "Notatnik",
-        (Kind.Keystroke, "New tab") when Chord == (Keys.Control | Keys.T) => "Nowa karta",
-        _ => Name
-    };
+    public override string ToString() => Name;
 }
 
 internal sealed class Config
@@ -65,7 +43,7 @@ internal sealed class Config
         if (!File.Exists(FileName)) return new();
         var c = JsonSerializer.Deserialize<Config>(File.ReadAllText(FileName));
         if (c == null || c.Items.Count == 0 || c.Degrees < 10 || c.Step < 1 || c.Step > 5)
-            throw new InvalidDataException("Nieprawidłowe ustawienia koła w pliku " + FileName);
+            throw new InvalidDataException("Invalid wheel settings in " + FileName);
         return c;
     }
     public void Save()
@@ -123,7 +101,7 @@ internal static class Actions
             case Kind.Keystroke: KeysDownUp(action.Chord); break;
             case Kind.Website when Web(action.Target): Open(action.Target); break;
             case Kind.File when File.Exists(action.Target) || Directory.Exists(action.Target): Open(action.Target); break;
-            default: throw new IOException("Sprawdź cel akcji w edytorze koła.");
+            default: throw new IOException("Check the target in Edit wheel.");
         }
     }
 }

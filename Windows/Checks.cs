@@ -9,9 +9,6 @@ internal static class Checks
         using var view = new Overlay();
         using var editor = new Editor(new Entry("Volume", Kind.Volume));
         var cfg = new Config { FirstRun = false, Daily = false };
-        if (cfg.Items[0].ToString() != "Głośność" || cfg.Items[0].Name != "Volume") return 15;
-        if (new Entry("Moja muzyka", Kind.PlayPause).ToString() != "Moja muzyka") return 16;
-        if (new Entry("Volume", Kind.Website).ToString() != "Volume") return 17;
         using var dashboard = new Dashboard(cfg, false);
         using (var preview = new Bitmap(dashboard.Width, dashboard.Height))
             dashboard.DrawToBitmap(preview, dashboard.ClientRectangle);
