@@ -6,6 +6,17 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
     private var window: NSWindow?
+    private let ready = trayImage("Ready", fallback: "dial.medium.fill")
+    private let attention = trayImage("Attention", fallback: "exclamationmark.triangle.fill")
+
+    private static func trayImage(_ name: String, fallback: String) -> NSImage? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "ico"),
+            let image = NSImage(contentsOf: url)
+        else { return NSImage(systemSymbolName: fallback, accessibilityDescription: nil) }
+        image.size = NSSize(width: 18, height: 18)
+        image.isTemplate = false
+        return image
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let appMenu = NSMenu()
@@ -36,13 +47,11 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func updateStatus() {
-        let image = NSImage(
-            systemSymbolName: model.connected ? "dial.medium.fill" : "dial.medium",
-            accessibilityDescription: "Triki Dial")
-        image?.isTemplate = true
-        item.button?.image = image
+        item.button?.image = model.connected ? ready : attention
         item.button?.title = " Triki"
-        item.button?.toolTip = "Triki Dial · \(model.status) \(model.battery)"
+        let detail = model.connected ? "Connected · \(model.status) \(model.battery)" : model.connectionHint
+        item.button?.toolTip = "Triki Dial · \(detail)"
+        item.button?.setAccessibilityLabel("Triki Dial, \(detail)")
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -51,12 +60,14 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let entry = menu.addItem(withTitle: name, action: selector, keyEquivalent: key)
             entry.target = self
         }
-        add("\(model.status)  \(model.battery)", nil)
+        add(model.connected ? "\(model.status)  \(model.battery)" : model.connectionHint, nil)
+        if !model.connected {
+            add(model.paused ? "Connect" : "Reconnect now", #selector(reconnect))
+        }
         menu.addItem(.separator())
         add("Edit wheel...", #selector(settings), ",")
         add(model.options.newer ? "Download update..." : "Check for updates...", #selector(update))
-        if !model.paused && !model.connected { add("Reconnect now", #selector(reconnect)) }
-        add(model.paused ? "Connect" : "Disconnect", #selector(toggleConnection))
+        if !model.paused { add("Disconnect", #selector(toggleConnection)) }
         menu.addItem(.separator())
         add("Quit Triki Dial", #selector(quit), "q")
     }
@@ -92,7 +103,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     @objc func toggleConnection() { model.togglePause() }
-    @objc func reconnect() { model.radio.pause(false) }
+    @objc func reconnect() { model.reconnect() }
     @objc func quit() { NSApp.terminate(nil) }
 
     func applicationWillTerminate(_ notification: Notification) { model.radio.pause(true) }

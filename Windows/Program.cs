@@ -26,6 +26,8 @@ internal sealed class Dashboard : Form
 {
     readonly Config cfg;
     readonly NotifyIcon tray;
+    readonly Icon ready = new(typeof(Dashboard), "Ready.ico"), attention = new(typeof(Dashboard), "Attention.ico");
+    readonly ToolStripMenuItem connection = new("Starting Bluetooth") { Enabled = false };
     readonly Overlay overlay = new();
     readonly Radio radio;
     Motion motion = new();
@@ -115,22 +117,32 @@ internal sealed class Dashboard : Form
         app.Controls.Add(Toggle("Check GitHub daily for updates", cfg.Daily, x => cfg.Daily = x));
         app.Controls.Add(Row(Button("Check for updates", () => CheckUpdate(false)), Caption($"Version {version.ToString(3)}")));
         app.Controls.Add(Row(Caption("Rest after idle minutes (0 = never)"), Number(0, 60, cfg.Sleep, x => cfg.Sleep = (int)x, 5)));
-        radio = new Radio(this, cfg, msg => { status.Text = msg; motion = new(); adjusting = false; overlay.Dismiss(); }, SampleReceived);
+        radio = new Radio(this, cfg, ConnectionChanged, SampleReceived);
         app.Controls.Add(Row(Button("Reconnect", () => radio.Start()), Button("Disconnect", radio.Stop), Button("Forget", () => { radio.Stop(); cfg.Address = 0; cfg.Save(); })));
         app.Controls.Add(Button("Quit Triki Dial", Quit));
         body.Controls.Add(Caption("Hold for 1 second by default. Release, turn and click to run.\nHold again to cancel. Closing this window keeps Triki Dial in the tray."));
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Edit wheel", null, (_, _) => ShowEditor());
+        menu.Items.Add(connection);
         menu.Items.Add("Reconnect", null, (_, _) => radio.Start());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Edit wheel", null, (_, _) => ShowEditor());
         menu.Items.Add("Check for updates", null, (_, _) => CheckUpdate(false));
         menu.Items.Add("Quit", null, (_, _) => Quit());
-        tray = new() { Icon = Icon, Text = "Triki Dial", ContextMenuStrip = menu, Visible = true };
+        tray = new() { Icon = attention, Text = "Triki Dial · Starting Bluetooth", ContextMenuStrip = menu, Visible = true };
         tray.DoubleClick += (_, _) => ShowEditor();
         Shown += (_, _) => { if (startup) Hide(); radio.Start(); timer.Start(); };
         timer.Tick += (_, _) => { radio.Tick(); if (cfg.Daily && DateTime.UtcNow - cfg.LastCheck > TimeSpan.FromDays(1)) CheckUpdate(true); };
         FormClosing += (_, e) => { if (!quit && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
         SystemEvents.SessionSwitch += Session;
-        FormClosed += (_, _) => { SystemEvents.SessionSwitch -= Session; timer.Stop(); radio.Dispose(); tray.Dispose(); overlay.Dispose(); };
+        FormClosed += (_, _) => { SystemEvents.SessionSwitch -= Session; timer.Stop(); radio.Dispose(); tray.Dispose(); ready.Dispose(); attention.Dispose(); overlay.Dispose(); };
+    }
+
+    void ConnectionChanged(string message)
+    {
+        status.Text = connection.Text = message;
+        tray.Icon = radio.Live ? ready : attention;
+        tray.Text = "Triki Dial · " + (radio.Paused ? message + " · Right-click to reconnect" : message);
+        motion = new(); adjusting = false; overlay.Dismiss();
     }
 
     void Session(object? sender, SessionSwitchEventArgs e)

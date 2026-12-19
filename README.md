@@ -13,6 +13,7 @@ Turn a Żabka Triki into a Bluetooth shortcut wheel for macOS and Windows. Hold 
 - The builds lack verified publisher signatures. macOS Gatekeeper or Windows SmartScreen may show a warning. The Mac app has an ad hoc signature and is not notarized. Compare the download against the release's SHA256SUMS.txt before installing.
 - Close Żappka or any other app connected to the cap. Press the center once to wake it and wait for the connected status. The app remembers the first Triki that supplies valid frames. Use **Forget** to change controllers.
 - Close the window to keep the app running. Use **Triki > Edit wheel** on Mac or double-click the tray icon on Windows to return. Open at login is enabled by default on installed builds and can be turned off in the app settings.
+- A **blue dial** means Triki is sending motion data. A **yellow warning triangle** means the controller is unavailable. Click the Mac menu bar icon or right-click the Windows tray icon to see the connection status and choose **Connect** or **Reconnect**.
 
 ## Make the wheel yours
 

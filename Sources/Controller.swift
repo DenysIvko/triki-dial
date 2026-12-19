@@ -101,6 +101,20 @@ final class Controller: ObservableObject {
         statusChanged?()
     }
 
+    var connectionHint: String {
+        if paused { return "Disconnected · Choose Connect" }
+        if status.hasPrefix("Resting") { return "Resting · Choose Reconnect now" }
+        if status == "Waiting for your Triki" || status == "Looking for Triki" {
+            return "\(status) · Press Triki once"
+        }
+        return status
+    }
+
+    func reconnect() {
+        paused = false
+        if suspended.isEmpty { radio.pause(false) }
+    }
+
     func dismiss() {
         adjusting = false
         input.close(at: now)

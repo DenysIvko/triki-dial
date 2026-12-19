@@ -416,10 +416,7 @@ struct SettingsView: View {
             Text(
                 "Rest saves battery. During the first few minutes, use Reconnect to wake immediately. After that, press Triki once and wait for the connection."
             ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button("Reconnect now") {
-                model.paused = false
-                model.radio.pause(false)
-            }
+            Button("Reconnect now") { model.reconnect() }
             Divider()
             Text("Permissions").font(.headline)
             HStack {

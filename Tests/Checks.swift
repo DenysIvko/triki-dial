@@ -9,6 +9,10 @@ struct Checks {
             precondition(condition(), why)
             count += 1
         }
+        for icon in ["Ready", "Attention"] {
+            let sizes = NSImage(contentsOfFile: "Tray/\(icon).ico")?.representations.map(\.pixelsWide) ?? []
+            check(sizes.contains(18) && sizes.contains(36), "\(icon) menu bar icon at 1x and 2x")
+        }
         let bytes: [UInt8] = [0x22, 1, 0x9c, 0xff, 0, 0, 0xe8, 3, 0, 0, 0, 0, 0, 0xf8]
         for split in 0...14 {
             var stream = Frames()
