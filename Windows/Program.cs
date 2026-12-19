@@ -22,7 +22,7 @@ internal static class Program
     }
 }
 
-internal sealed class Dashboard : Form
+internal sealed partial class Dashboard : Form
 {
     readonly Config cfg;
     readonly NotifyIcon tray;
@@ -48,7 +48,7 @@ internal sealed class Dashboard : Form
     public Dashboard(Config config, bool startup)
     {
         cfg = config;
-        Text = "Triki Dial"; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Text = Config.ProductName; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font = new Font("Segoe UI", 10); StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(570, 635); BackColor = Overlay.Ink; ForeColor = Color.White; FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -112,10 +112,10 @@ internal sealed class Dashboard : Form
         gestures.Controls.Add(Row(Caption("Impact threshold (g)"), Number(.1, 4, cfg.Threshold, x => cfg.Threshold = x, .1)));
         gestures.Controls.Add(reading);
         gestures.Controls.Add(Row(Caption("Volume timeout (s)"), Number(2, 10, cfg.Timeout, x => cfg.Timeout = (int)x), Caption("Step (%)"), Number(1, 5, cfg.Step, x => cfg.Step = (int)x)));
-        quick.SelectedIndexChanged += (_, _) => { if (!updating) { cfg.Double = (quick.SelectedItem as Entry)?.Id; Changed(); } };
-        strong.SelectedIndexChanged += (_, _) => { if (!updating) { cfg.Strong = (strong.SelectedItem as Entry)?.Id; Changed(); } };
+        wheelItems = cfg.Items;
+        StudioPages(Page("Profiles"), Page("Gallery"), gestures);
         RefreshList(0);
-        if (cfg.FirstRun) { Config.Login = true; cfg.FirstRun = false; cfg.Save(); }
+        if (cfg.FirstRun) { if (!Config.IsLab) Config.Login = true; cfg.FirstRun = false; cfg.Save(); }
         app.Controls.Add(Toggle("Open at login", Config.Login, x => Config.Login = x));
         app.Controls.Add(Toggle("Check GitHub daily for updates", cfg.Daily, x => cfg.Daily = x));
         app.Controls.Add(Row(Button("Check for updates", () => CheckUpdate(false)), Caption($"Version {version.ToString(3)}")));
@@ -131,21 +131,27 @@ internal sealed class Dashboard : Form
         menu.Items.Add("Edit wheel", null, (_, _) => ShowEditor());
         menu.Items.Add("Check for updates", null, (_, _) => CheckUpdate(false));
         menu.Items.Add("Quit", null, (_, _) => Quit());
-        tray = new() { Icon = attention, Text = "Triki Dial · Starting Bluetooth", ContextMenuStrip = menu, Visible = true };
+        tray = new() { Icon = attention, Text = Config.ProductName + " · Starting Bluetooth", ContextMenuStrip = menu, Visible = true };
+        feedback = new TrayFeedback(tray, ready);
         tray.DoubleClick += (_, _) => ShowEditor();
         Shown += (_, _) => { if (startup) Hide(); radio.Start(); timer.Start(); };
-        timer.Tick += (_, _) => { radio.Tick(); if (cfg.Daily && DateTime.UtcNow - cfg.LastCheck > TimeSpan.FromDays(1)) CheckUpdate(true); };
+        timer.Tick += (_, _) =>
+        {
+            if (expires > 0 && Radio.Time > expires && !motion.Pressed && !motion.Pending && !motion.Active) { expires = 0; rotor = transient = null; volume = null; directVolume = false; overlay.Dismiss(); }
+            radio.Tick(); if (cfg.Daily && DateTime.UtcNow - cfg.LastCheck > TimeSpan.FromDays(1)) CheckUpdate(true);
+        };
         FormClosing += (_, e) => { if (!quit && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
         SystemEvents.SessionSwitch += Session;
-        FormClosed += (_, _) => { SystemEvents.SessionSwitch -= Session; timer.Stop(); radio.Dispose(); tray.Dispose(); ready.Dispose(); attention.Dispose(); overlay.Dispose(); };
+        FormClosed += (_, _) => { SystemEvents.SessionSwitch -= Session; timer.Stop(); radio.Dispose(); countdown.Dispose(); feedback.Dispose(); tray.Dispose(); ready.Dispose(); attention.Dispose(); overlay.Dispose(); };
     }
 
     void ConnectionChanged(string message)
     {
         status.Text = connection.Text = message;
+        feedback.Stop();
         tray.Icon = radio.Live ? ready : attention;
-        tray.Text = "Triki Dial · " + (radio.Paused ? message + " · Right-click to reconnect" : message);
-        motion = new(); volume = null; overlay.Dismiss();
+        tray.Text = Config.ProductName + " · " + (radio.Paused ? message + " · Right-click to reconnect" : message);
+        ClearMode(); motion = new();
     }
 
     void Session(object? sender, SessionSwitchEventArgs e)
@@ -188,19 +194,14 @@ internal sealed class Dashboard : Form
     {
         updating = true;
         list.Items.Clear(); list.Items.AddRange(cfg.Items.ToArray()); list.SelectedIndex = at;
-        foreach (var box in new[] { quick, strong })
-        {
-            box.Items.Clear(); box.Items.Add("Off"); box.Items.AddRange(cfg.Items.ToArray());
-            box.SelectedIndex = 1 + cfg.Items.FindIndex(x => x.Id == (box == quick ? cfg.Double : cfg.Strong));
-        }
-        updating = false;
+        RefreshAssignments();
     }
     void Edit(bool add)
     {
         var i = list.SelectedIndex;
         if (!add && i < 0) return;
         Dismiss(); editing = true;
-        using var editor = new Editor(add ? new Entry("", Kind.File) : cfg.Items[i]);
+        using var editor = new Editor(add ? new Entry("", Kind.File) : cfg.Items[i], cfg.Items);
         if (editor.ShowDialog(this) == DialogResult.OK)
         {
             if (add) { i = cfg.Items.Count; cfg.Items.Add(editor.Result); } else cfg.Items[i] = editor.Result;
@@ -219,45 +220,95 @@ internal sealed class Dashboard : Form
         int i = list.SelectedIndex; if (i < 0 || cfg.Items.Count <= 1) return;
         if (MessageBox.Show(this, "Remove this wheel action?", "Triki Dial", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         var id = cfg.Items[i].Id;
-        if (cfg.Double == id) cfg.Double = null; if (cfg.Strong == id) cfg.Strong = null;
+        cfg.Everywhere.Remove(id);
+        foreach (var bindings in cfg.Profiles.Values) bindings.Remove(id);
         cfg.Items.RemoveAt(i); RefreshList(Math.Min(i, cfg.Items.Count - 1)); Changed();
     }
-    void Dismiss() { motion.Close(Radio.Time); volume = null; overlay.Dismiss(); }
+    void ClearMode()
+    {
+        generation++;
+        volume = null; directVolume = false; sessions = null; minutes = 0; rotor = transient = null; expires = 0; sum = 0; overlay.Dismiss();
+    }
+    void Dismiss() { motion.Close(Radio.Time); ClearMode(); }
     void SampleReceived(Sample s)
     {
-        if (editing || locked) return;
-        var command = motion.Feed(s, Radio.Time, cfg, volume != null);
-        if (Visible && !motion.Pressed && motion.Impact != 0) reading.Text = $"Last click impact   {motion.Impact:0.00} g";
+        if (editing || locked || Modal || !Enabled) return;
         try
         {
-            if (volume != null && motion.Travel != 0)
+            var hwnd = Actions.GetForegroundWindow();
+            if (hwnd != target)
             {
-                int previous = volume.Level;
-                volume.Turn(motion.Travel);
-                overlay.UpdatePointer(volume.Position, volume.Level);
-                if (volume.Level != previous) ApplyVolume(volume, outputId, volume.Level);
-                return;
+                if (target != IntPtr.Zero && (motion.Active || motion.Pressed || motion.Pending || transient != null || rotor != null))
+                {
+                    Dismiss(); motion = new();
+                }
+                processName = Catalog.Foreground(hwnd);
+                target = hwnd;
             }
+            bool pressed = motion.Pressed;
+            var bindings = Current;
+            if (rotor != null) bindings = new Bindings { Turn = rotor.Id, Tap = rotor.Id, Twice = rotor.Dial is { Twice: not Keys.None } ? rotor.Id : null };
+            var command = motion.Feed(s, Radio.Time, cfg, volume != null, bindings);
+            if (!pressed && motion.Pressed) { original = hwnd; PulseTray(Pulse.Press); }
+            if (pressed && !motion.Pressed)
+            {
+                if (motion.Pending) PulseTray(Pulse.Single);
+                if (Visible) reading.Text = $"Last click impact   {motion.Impact:0.00} g";
+            }
+            if (command is Command.Direct or Command.Alternate)
+            {
+                if (rotor == null) original = hwnd;
+                if (directVolume == false && transient == null && rotor == null) wheelItems = cfg.Wheel(bindings);
+                Direct(rotor ?? cfg.Action(command == Command.Direct ? bindings.Turn : bindings.Held)); return;
+            }
+            if (motion.Travel != 0) PulseTray(Pulse.Turn, motion.Travel);
+            if (volume != null && !directVolume && motion.Travel != 0) { Adjust(motion.Travel); return; }
             switch (command)
             {
                 case Command.Open:
-                    original = Actions.GetForegroundWindow(); selected = 0; overlay.Draw(cfg.Items, selected); break;
+                    ClearMode(); PulseTray(Pulse.Hold);
+                    original = hwnd; selected = 0; wheelItems = cfg.Wheel(Current); overlay.Draw(wheelItems, 0); break;
                 case Command.Move:
-                    int n = cfg.Items.Count; selected = ((selected + motion.Steps) % n + n) % n;
-                    overlay.Draw(cfg.Items, selected); break;
-                case Command.Close: Dismiss(); break;
+                    if (minutes != 0) { minutes = Math.Clamp(minutes + 5 * motion.Steps, 5, 120); overlay.FocusDial(minutes); return; }
+                    int n = wheelItems.Count; selected = ((selected + motion.Steps) % n + n) % n;
+                    overlay.Draw(wheelItems, selected); break;
+                case Command.Close: Dismiss(); PulseTray(Pulse.Cancel); break;
                 case Command.Select:
-                    if (volume != null) Dismiss(); else Run(cfg.Items[selected]); break;
+                    PulseTray(Pulse.Single);
+                    if (volume != null) Dismiss();
+                    else if (minutes != 0)
+                    {
+                        deadline = DateTime.UtcNow.AddMinutes(minutes);
+                        Notice($"Focus · {minutes} min"); countdown.Start(); minutes = 0;
+                    }
+                    else if (sessions != null)
+                    {
+                        var agent = sessions[selected];
+                        Dismiss();
+                        if (agent.Source == "antigravity") { Clipboard.SetText(agent.Destination!); Notice("Resume command copied"); }
+                        else Actions.Open(agent.Destination!);
+                    }
+                    else Run(wheelItems[selected]);
+                    break;
+                case Command.Single:
                 case Command.Double:
                 case Command.Strong:
-                    original = Actions.GetForegroundWindow();
-                    if (cfg.Items.Find(x => x.Id == (command == Command.Double ? cfg.Double : cfg.Strong)) is Entry item) Run(item);
+                    PulseTray(command == Command.Single ? Pulse.Single : command == Command.Double ? Pulse.Double : Pulse.Strong);
+                    var item = rotor ?? cfg.Action(command == Command.Single ? bindings.Tap : command == Command.Double ? bindings.Twice : bindings.Strong);
+                    if (item?.Dial is Dial keys)
+                    {
+                        var combination = command == Command.Double ? keys.Twice : keys.Tap;
+                        if (combination != Keys.None && TargetOK()) { Actions.KeysDownUp(combination); Notice(item.Name); if (rotor != null) expires = Radio.Time + keys.Timeout; }
+                        else if (rotor != null) Dismiss();
+                    }
+                    else if (rotor != null) { var tracks = rotor.Kind == Kind.Tracks; Dismiss(); if (tracks) Actions.KeysDownUp(Keys.MediaPlayPause); }
+                    else if (item != null) Run(item);
                     break;
             }
-            if (volume == null && motion.Active && motion.Travel != 0)
-                overlay.UpdatePointer((selected % 8 + motion.Fraction) / Motion.VisibleItems(cfg.Items.Count, selected));
+            if (volume == null && minutes == 0 && motion.Active && motion.Travel != 0)
+                overlay.UpdatePointer((selected % 8 + motion.Fraction) / Motion.VisibleItems(wheelItems.Count, selected));
         }
-        catch { Dismiss(); overlay.Draw(cfg.Items, 0, message: "Action unavailable. Check your settings."); }
+        catch { Dismiss(); Notice("Action unavailable. Check your settings."); }
     }
     void ApplyVolume(VolumeMotion session, string device, int level)
     {
@@ -278,20 +329,19 @@ internal sealed class Dashboard : Form
     }
     void Run(Entry item)
     {
-        if (item.Kind == Kind.Volume)
-        {
-            var output = Actions.ReadVolume();
-            outputId = output.Id;
-            volume = new(output.Initial, Motion.VisibleItems(cfg.Items.Count, cfg.Items.IndexOf(item)), cfg.Step);
-            motion.Start(Radio.Time);
-            overlay.Draw(cfg.Items, 0, volume.Level);
-            overlay.UpdatePointer(volume.Position, volume.Level);
-            return;
-        }
         Dismiss();
-        if (item.Kind == Kind.Keystroke && (original != Actions.GetForegroundWindow() || original == Handle))
+        if (item.Kind == Kind.Volume) { BeginVolume(item, false); return; }
+        if (item.Kind == Kind.Focus)
         {
-            overlay.Draw(cfg.Items, 0, message: "Switch to the target app and try again"); return;
+            if (countdown.Enabled) { StopTimer(); Notice("Timer stopped"); return; }
+            minutes = 25; motion.Start(Radio.Time); overlay.FocusDial(minutes); return;
+        }
+        if (item.Kind == Kind.Agents) { Agents(); return; }
+        if (item.Kind == Kind.Sequence) { Sequence(item); return; }
+        if (item.Rotary) { rotor = item; expires = Radio.Time + (item.Dial?.Timeout ?? 4); Notice("Turn · " + item.Name); return; }
+        if (item.Kind is Kind.Keystroke or Kind.Dictate && !TargetOK())
+        {
+            Notice("Switch to the target app and try again"); return;
         }
         Actions.Run(item); overlay.Draw(cfg.Items, 0, message: item.Name);
     }

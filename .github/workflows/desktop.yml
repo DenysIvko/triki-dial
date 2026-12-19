@@ -16,6 +16,14 @@ jobs:
       - run: node --test Tests/site.cjs
       - run: ./test.sh
       - run: ./package-mac.sh
+      - if: github.event_name == 'pull_request'
+        run: ./lab.sh universal
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: macOS-Lab
+          path: dist/Triki-Dial-Lab-macOS.zip
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: macOS-universal
@@ -47,10 +55,16 @@ jobs:
         run: |
           $v = (Get-Content VERSION -Raw).Trim()
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DDialVersion=$v" Windows\installer.iss
+      - name: Package isolated Lab installer
+        if: github.event_name == 'pull_request'
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DDialVersion=$v" "/DLabBuild=1" Windows\installer.iss
       - name: Install, check gestures and UI, uninstall
         run: |
           $folder = Join-Path $env:RUNNER_TEMP 'TrikiTest'
-          $install = Start-Process dist\Triki-Dial-Windows-x64-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES',"/DIR=$folder" -PassThru -Wait
+          $setup = if ($env:GITHUB_EVENT_NAME -eq 'pull_request') { 'dist\Triki-Dial-Lab-Windows-x64-Setup.exe' } else { 'dist\Triki-Dial-Windows-x64-Setup.exe' }
+          $install = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES',"/DIR=$folder" -PassThru -Wait
           if ($install.ExitCode) { throw "Setup failed $($install.ExitCode)" }
           $check = Start-Process "$folder\TrikiDial.exe" -ArgumentList '--self-test' -PassThru -Wait
           if ($check.ExitCode) {
@@ -63,7 +77,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Windows-x64
-          path: dist/*.exe
+          path: dist/Triki-Dial-Windows-x64-Setup.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: Windows-Lab
+          path: dist/Triki-Dial-Lab-Windows-x64-Setup.exe
           if-no-files-found: error
   release:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

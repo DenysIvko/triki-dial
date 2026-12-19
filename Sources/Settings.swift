@@ -4,9 +4,11 @@ import SwiftUI
 
 struct Editor: View {
     @State var action: Action
+    var available: [Action] = []
     let save: (Action) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var monitor: Any?
+    @State private var recording: String?
     @State private var shortcuts: [String] = []
 
     private func pickFile() {
@@ -24,16 +26,22 @@ struct Editor: View {
     private func stopListening() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        recording = nil
     }
 
-    private func record() {
+    private func record(_ slot: String = "Key", _ target: Binding<KeyChord?>? = nil) {
         if monitor != nil {
             stopListening()
             return
         }
+        recording = slot
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             defer { stopListening() }
             if event.keyCode != 53, let chord = KeyChord(event) {
+                if let target {
+                    target.wrappedValue = chord
+                    return nil
+                }
                 action.chord = chord
                 if action.name.isEmpty { action.name = chord.display }
             }
@@ -56,6 +64,61 @@ struct Editor: View {
         }
     }
 
+    private var dialKeys: Binding<DialKeys> {
+        Binding(get: { action.keys ?? DialKeys() }, set: { action.keys = $0 })
+    }
+    private func keySlot(_ label: String, _ key: Binding<KeyChord?>) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            Button(recording == label ? "Listening… Esc to stop" : key.wrappedValue?.display ?? "Record keys") {
+                record(label, key)
+            }
+            Button {
+                key.wrappedValue = nil
+            } label: {
+                Image(systemName: "xmark.circle")
+            }.disabled(key.wrappedValue == nil)
+        }
+    }
+    private var dialControls: some View {
+        VStack(spacing: 12) {
+            keySlot("↶  Turn left", dialKeys.left)
+            keySlot("↷  Turn right", dialKeys.right)
+            keySlot("Click · optional", dialKeys.tap)
+            keySlot("Double click · optional", dialKeys.twice)
+            Stepper(
+                "Sensitivity   \(dialKeys.wrappedValue.sensitivity, specifier:"%g")×", value: dialKeys.sensitivity,
+                in: 0.5...3, step: 0.25)
+            Stepper("Exit after \(dialKeys.wrappedValue.timeout) s", value: dialKeys.timeout, in: 2...20)
+        }
+    }
+    private var sceneControls: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Choose up to 12 steps. A failed action stops the sequence.").foregroundStyle(.secondary)
+            ScrollView {
+                VStack {
+                    ForEach(Array((action.sequence ?? []).enumerated()), id: \.offset) { i, id in
+                        HStack {
+                            Text("\(i+1). " + (available.first { $0.id == id }?.name ?? "Missing action"))
+                            Spacer()
+                            Button {
+                                action.sequence?.remove(at: i)
+                            } label: {
+                                Image(systemName: "minus.circle")
+                            }
+                        }
+                    }
+                }
+            }.frame(height: 140)
+            Menu("Add a step") {
+                ForEach(available.filter { $0.kind.sequenceSafe && $0.id != action.id }) { a in
+                    Button(a.name) { action.sequence = (action.sequence ?? []) + [a.id] }
+                }
+            }.disabled((action.sequence?.count ?? 0) >= 12)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Wheel action").font(.title2.bold()).foregroundStyle(lilac)
@@ -65,16 +128,21 @@ struct Editor: View {
             .pickerStyle(.menu)
             .onChange(of: action.kind) {
                 stopListening()
-                if action.name.isEmpty || ["Volume", "Play/Pause"].contains(action.name) {
-                    action.name = [.volume, .play].contains(action.kind) ? action.kind.rawValue : ""
+                if action.name.isEmpty || Kind.allCases.contains(where: { $0.rawValue == action.name }) {
+                    action.name = action.kind.simple ? action.kind.rawValue : ""
                 }
                 action.target = ""
                 action.chord = nil
+                action.keys = action.kind == .dial ? DialKeys() : nil
+                action.sequence = action.kind == .scene ? [] : nil
             }
             TextField("Display name", text: $action.name).textFieldStyle(.roundedBorder)
             Group {
                 switch action.kind {
-                case .volume, .play:
+                case .dial: dialControls
+                case .scene: sceneControls
+                case .volume, .play, .agents, .focus, .next, .previous, .voice, .scroll, .tracks, .mic, .mute,
+                    .output:
                     Label(action.detail, systemImage: action.kind.icon)
                 case .file:
                     HStack {
@@ -180,7 +248,7 @@ private struct ControllerBackdrop: View {
 
 struct SettingsView: View {
     @ObservedObject var model: Controller
-    @State var tab = 0
+    @State var tab = 4
     @State private var deleting: Action?
     private var actions: [Action] { model.prefs.actions }
     private var focused: Int { min(model.focus, actions.count - 1) }
@@ -192,7 +260,9 @@ struct SettingsView: View {
                     Circle().fill(model.connected ? lilac : .orange).frame(width: 9, height: 9)
                     Text(model.status).font(.system(size: 15, weight: .semibold))
                     Spacer()
-                    if !model.battery.isEmpty {
+                    if model.standby {
+                        Button("Switch to Lab") { model.takeOver() }.buttonStyle(.borderedProminent).tint(.indigo)
+                    } else if !model.battery.isEmpty {
                         Label("≈" + model.battery, systemImage: batterySymbol).monospacedDigit()
                             .help("Estimate reported by Triki on connection. Values can change under load.")
                     }
@@ -208,14 +278,17 @@ struct SettingsView: View {
                 Text(
                     model.connected
                         ? model.recent
-                        : model.paused
-                            ? "Connect to use your controller"
-                            : model.status.hasPrefix("Resting")
-                                ? "Press after sleep or choose Reconnect now"
-                                : "Press the center of Triki once to wake it"
+                        : model.standby
+                            ? "Switch to Lab to hand over the controller"
+                            : model.paused
+                                ? "Connect to use your controller"
+                                : model.status.hasPrefix("Resting")
+                                    ? "Press after sleep or choose Reconnect now"
+                                    : "Press the center of Triki once to wake it"
                 )
                 .font(.system(size: 14, weight: .medium)).lineLimit(1)
                 .foregroundStyle(model.connected ? lilac : .white).padding(.bottom, 14)
+                SignalStrip(signals: model.signals, live: model.connected, enabled: model.prefs.controls.animate)
                 Readings(meter: model.meter)
             }
             .padding(22).frame(width: 448).foregroundStyle(.white).background(ControllerBackdrop())
@@ -232,16 +305,22 @@ struct SettingsView: View {
                             topLeadingRadius: 7, bottomLeadingRadius: 7,
                             bottomTrailingRadius: 25, topTrailingRadius: 25))
                     Spacer()
-                    Text("For Żabka Triki").font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                    Text(Controller.isLab ? "LAB   /   Żabka Triki" : "For Żabka Triki").font(
+                        .callout.weight(.medium)
+                    ).foregroundStyle(.secondary)
                     Spacer()
                     OptionsButton(options: model.options)
                 }
                 Picker("Settings", selection: $tab) {
+                    Text("Profiles").tag(4)
                     Text("Wheel").tag(0)
+                    Text("Gallery").tag(5)
                     Text("Gestures").tag(1)
                     Text("Device").tag(2)
                     Text("App").tag(3)
                 }.labelsHidden().pickerStyle(.segmented)
+                if tab == 4 { ProfileView(model: model) }
+                if tab == 5 { GalleryView(model: model, tab: $tab) }
                 if tab == 0 { list }
                 if tab == 1 { gestures }
                 if tab == 2 { device }
@@ -251,14 +330,14 @@ struct SettingsView: View {
                 Text(
                     "Hold for \(model.prefs.hold, specifier:"%g") s, release, then turn and click.\nHold for 1 s with the wheel open to cancel."
                 ).foregroundStyle(.secondary).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-            }.padding(24).frame(width: 402)
+            }.padding(24).frame(width: 524)
         }
-        .frame(width: 850, height: 606)
+        .frame(width: 972, height: 674)
         .background(Color(red: 0.125, green: 0.118, blue: 0.15))
         .tint(lilac)
         .environment(\.colorScheme, .dark)
         .sheet(item: $model.editing) { draft in
-            Editor(action: draft) { result in
+            Editor(action: draft, available: actions) { result in
                 if let index = actions.firstIndex(where: { $0.id == result.id }) {
                     model.prefs.actions[index] = result
                     model.focus = index
@@ -278,7 +357,7 @@ struct SettingsView: View {
                 if model.prefs.strongID == action.id { model.prefs.strongID = nil }
                 if model.prefs.doubleID == action.id { model.prefs.doubleID = nil }
                 model.focus = max(0, focused - 1)
-                model.prefs.actions.removeAll { $0.id == action.id }
+                model.prefs.removeAction(action.id)
             }
             Button("Cancel", role: .cancel) {}
         }
@@ -362,13 +441,6 @@ struct SettingsView: View {
         model.focus = old + step
     }
 
-    private func bindingPicker(_ label: String, _ selection: Binding<UUID?>) -> some View {
-        Picker(label, selection: selection) {
-            Text("Off").tag(UUID?.none)
-            ForEach(actions) { action in Text(action.name).tag(Optional(action.id)) }
-        }
-    }
-
     private var gestures: some View {
         VStack(alignment: .leading, spacing: 11) {
             Text("Wheel controls").font(.headline)
@@ -381,9 +453,10 @@ struct SettingsView: View {
             Toggle("Reverse rotation", isOn: $model.prefs.reverse)
             Toggle("Flip the controller to cancel", isOn: $model.prefs.flipToCancel)
             Divider()
-            Text("When the wheel is closed").font(.headline)
-            bindingPicker("Double-click", $model.prefs.doubleID)
-            bindingPicker("Strong click", $model.prefs.strongID)
+            Text("Live feedback").font(.headline)
+            Toggle("Animate the tray icon", isOn: $model.prefs.controls.animate)
+            Toggle("Show a small dial for direct turns", isOn: $model.prefs.controls.quickHUD)
+            Text("Assign clicks and turns in Profiles.").foregroundStyle(.secondary)
             LabeledContent("Impact threshold") {
                 Stepper(
                     "\(model.prefs.impactThreshold, specifier:"%.1f") g", value: $model.prefs.impactThreshold,
@@ -400,13 +473,15 @@ struct SettingsView: View {
             Text("Bluetooth LE").font(.headline)
             LabeledContent("Firmware", value: model.firmware.isEmpty ? "Unknown" : model.firmware)
             HStack {
-                Button(model.paused ? "Connect" : "Disconnect") { model.togglePause() }
+                Button(model.standby ? "Switch to Lab" : model.paused ? "Connect" : "Disconnect") {
+                    model.togglePause()
+                }
                 Button("Blink LED") { model.radio.blink() }.disabled(!model.connected)
                 Spacer()
                 Button("Forget") {
                     model.paused = true
                     model.radio.pause(true, forget: true)
-                }
+                }.disabled(model.standby)
             }
             Toggle("Blink when the wheel opens", isOn: $model.prefs.feedback)
             Picker("Rest after inactivity", selection: $model.prefs.sleepMinutes) {
@@ -450,9 +525,26 @@ struct AppPanel: View {
     @ObservedObject var model: Controller
     @ObservedObject var options: AppOptions
     @AppStorage("dailyChecks") private var dailyChecks = true
+    @State private var offline = Set<String>()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
+            Text("Offline dictation").font(.headline)
+            Picker("Language", selection: $model.prefs.controls.language) {
+                ForEach(Studio.languages, id: \.self) {
+                    code in
+                    Text(
+                        (Locale.current.localizedString(forIdentifier: code) ?? code)
+                            + (offline.contains(code) ? "" : " · unavailable")
+                    ).tag(code)
+                }
+            }.onAppear { offline = Set(Studio.languages.filter(Studio.supported)) }
+            Text(
+                offline.contains(model.prefs.controls.language)
+                    ? "On-device speech is available. Select an editable field first. Allow permissions when prompted."
+                    : "Offline speech unavailable for this language. Choose another language or check Dictation in System Settings."
+            ).foregroundStyle(.secondary)
+            Divider()
             Text("Volume mode").font(.headline)
             Stepper(
                 "Close after \(model.prefs.volumeTimeout ?? 4) s",

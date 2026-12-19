@@ -35,9 +35,16 @@ internal sealed class Overlay : Form
         timer.Tick += (_, _) => Dismiss();
     }
     public void Dismiss() { timer.Stop(); Hide(); }
+    int focus;
+    public void FocusDial(int minutes)
+    {
+        Draw(items, 0, 0);
+        focus = minutes;
+        pointer = minutes / 120d;
+    }
     public void Draw(List<Entry> actions, int selected, int level = -1, string? message = null)
     {
-        timer.Stop(); items = actions; index = selected; volume = level; notice = message;
+        focus = 0; timer.Stop(); items = actions; index = selected; volume = level; notice = message;
         pointer = level >= 0 ? level / 100d : selected % 8 / (double)Motion.VisibleItems(items.Count, index);
         bool wheel = message == null;
         var bounds = Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -102,6 +109,14 @@ internal sealed class Overlay : Form
             g.DrawLine(pen, 247 + r * dx, 247 - r * dy, 247 + 234 * dx, 247 - 234 * dy);
         }
         PaintPointer(g, pointer);
+        if (focus != 0)
+        {
+            PaintVolumeRing(g, pointer);
+            TextAt("F O C U S", 247, 165, 18, 255, lilac);
+            TextAt($"{focus} min", 247, 235, 65, 344, Brushes.White);
+            TextAt("Turn ±5 min · Click to begin", 247, 318, 17, 300, lilac);
+            return;
+        }
         if (volume >= 0)
         {
             PaintVolumeRing(g, pointer);
@@ -131,6 +146,14 @@ internal sealed class Overlay : Form
                 TextAt(symbol, x, y - 10, 26, 60, brush, "Segoe MDL2 Assets");
                 TextAt(item.Name, x, y + 18, 13, 91, brush);
             }
+        }
+        if (items[index].Kind == Kind.Agents && items[index].Target != "")
+        {
+            TextAt(items[index].Target.Split(" · ")[0], 247, 202, 15, 175, lilac);
+            TextAt(items[index].Name, 247, 233, 20, 206, Brushes.White);
+            TextAt(items[index].Target.Split(" · ", 2).Last(), 247, 266, 14, 205, Brushes.White);
+            TextAt("Click to select", 247, 298, 13, 170, Brushes.LightGray);
+            return;
         }
         TextAt($"{index + 1}  /  {items.Count}", 247, 196, 14, 160, lilac);
         TextAt(items[index].Name, 247, 233, 24, 210, Brushes.White);

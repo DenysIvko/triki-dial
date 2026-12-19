@@ -10,8 +10,34 @@ enum Kind: String, Codable, CaseIterable {
     case play = "Play/Pause"
     case shortcut = "Apple Shortcut"
 
+    case dial = "Custom Dial"
+    case scroll = "Scroll"
+    case tracks = "Tracks"
+    case next = "Next track"
+    case previous = "Previous track"
+    case mute = "Mute audio"
+    case mic = "Mute mic"
+    case output = "Audio output"
+    case agents = "Agent Sessions"
+    case focus = "Focus timer"
+    case voice = "Dictation"
+    case scene = "Sequence"
+
     var icon: String {
         switch self {
+        case .dial: return "dial.high.fill"
+        case .scroll: return "arrow.up.and.down"
+        case .tracks: return "forward.end.fill"
+        case .next: return "forward.fill"
+        case .previous: return "backward.fill"
+        case .mute: return "speaker.slash.fill"
+        case .mic: return "mic.slash.fill"
+        case .output: return "hifispeaker.2.fill"
+        case .agents: return "bolt.horizontal.circle.fill"
+        case .focus: return "timer"
+        case .voice: return "waveform"
+        case .scene: return "square.stack.fill"
+
         case .volume: return "speaker.wave.3.fill"
         case .play: return "playpause.fill"
         case .file: return "folder.fill"
@@ -26,6 +52,12 @@ struct KeyChord: Codable, Equatable {
     var code: UInt16
     var flags: UInt64
     var display: String
+
+    init(code: UInt16, flags: UInt64, display: String) {
+        self.code = code
+        self.flags = flags
+        self.display = display
+    }
 
     init?(_ event: NSEvent) {
         let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
@@ -67,9 +99,23 @@ struct Action: Codable, Identifiable, Equatable {
     var kind: Kind = .file
     var target = ""
     var chord: KeyChord?
+    var keys: DialKeys?
+    var sequence: [UUID]?
 
     var detail: String {
         switch kind {
+        case .dial: return "Turn either way to send shortcuts"
+        case .scroll: return "Turn to scroll under the pointer"
+        case .tracks: return "Previous or next · click to play"
+        case .next: return "Skip forward"
+        case .previous: return "Skip back"
+        case .mute: return "Toggle output mute"
+        case .mic: return "Toggle the default input device"
+        case .output: return "Choose speakers or headphones"
+        case .agents: return "Browse local coding sessions"
+        case .focus: return "Turn for minutes · click to start"
+        case .voice: return "On-device speech to text"
+        case .scene: return "Run actions in order"
         case .volume: return "Turn to adjust output"
         case .play: return "Toggle media playback"
         case .web: return URL(string: target)?.host ?? target
@@ -82,7 +128,10 @@ struct Action: Codable, Identifiable, Equatable {
     var valid: Bool {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         switch kind {
-        case .volume, .play: return true
+        case .dial: return keys?.valid == true
+        case .scene: return !(sequence ?? []).isEmpty && (sequence?.count ?? 0) <= 12
+        case .volume, .play, .mute, .mic, .next, .previous, .agents, .focus, .tracks, .scroll, .voice, .output:
+            return true
         case .key: return chord != nil
         case .file: return target.hasPrefix("/") && FileManager.default.fileExists(atPath: target)
         case .web:
@@ -95,7 +144,12 @@ struct Action: Codable, Identifiable, Equatable {
     func run(completion: @escaping (String?) -> Void) {
         guard valid else { return completion("Check this action in Settings") }
         switch kind {
-        case .volume: return completion("Use the controller to adjust volume")
+        case .next: return completion(Media.key(17))
+        case .previous: return completion(Media.key(18))
+        case .mute: return completion(Media.key(7))
+        case .mic: return completion(Media.toggleMic())
+        case .volume, .tracks, .scroll, .dial, .scene, .agents, .focus, .voice, .output:
+            return completion("Use the controller for this action")
         case .play: return completion(Media.playPause())
         case .key:
             guard
@@ -139,6 +193,7 @@ struct Preferences: Codable {
             Action(name: "Calculator", target: "/System/Applications/Calculator.app"),
             Action(name: "Shortcuts", target: "/System/Applications/Shortcuts.app"),
         ]
+    var studio: Studio?
     var hold = 1.0
     var volumeTimeout: Int? = 4
     var volumeStep: Int? = 2
@@ -170,7 +225,7 @@ struct Preferences: Codable {
             }
             return saved
         }
-        return Preferences()
+        return Bundle.main.bundleIdentifier == "local.triki.dial.lab" ? .laboratory() : Preferences()
     }
 
     func save() {

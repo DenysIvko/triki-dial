@@ -189,6 +189,94 @@ struct Checks {
         check(p.actions == restored.actions && p.doubleID == restored.doubleID, "preferences round trip")
         check(!Action(name: "Bad", kind: .web, target: "file:///etc").valid, "inappropriate web target")
         check(Action(name: "Example", kind: .web, target: "https://example.com").valid, "website")
+        t = Tuning(quickSingle: true, direct: true, alternate: true, talk: true, quickDouble: true)
+        func reset() {
+            engine = Gestures()
+            events = []
+            send(36)
+        }
+        reset()
+        send(6, button: true)
+        send(10)
+        expect([], "defer single for double")
+        send(15)
+        expect([.singleClick], "exactly one delayed click")
+        send(5, button: true)
+        send(5)
+        send(5, button: true)
+        send(25)
+        expect([.doubleClick], "double consumes single")
+        reset()
+        send(4, button: true)
+        send(4)
+        send(70, button: true)
+        send(30)
+        expect([.talkStart, .talkStop], "talk release without play or menu")
+        reset()
+        send(4, button: true)
+        send(5)
+        time += 0.7
+        send(30)
+        expect([], "drop pending click on signal loss")
+        for f in [1.0, -1.0] {
+            face = f
+            reset()
+            send(1, rotation: 1900)
+            send(26)
+            send(6, rotation: 45)
+            send(26)
+            expect([], "ignore idle jolts")
+            send(52, rotation: 60)
+            let d = events.reduce(0.0) { v, e in
+                if case .direct(let x, false) = e { return v + x }
+                return v
+            }
+            check(abs(d - 2) < 0.001, "direct rotation retains initial threshold")
+            reset()
+            send(10, button: true)
+            send(55, button: true, rotation: -90)
+            send(10, button: true)
+            send(30)
+            check(
+                !events.isEmpty
+                    && events.allSatisfy {
+                        if case .direct(let d, true) = $0 { return d < 0 }
+                        return false
+                    }, "held turn suppresses release and hold")
+            reset()
+            send(60, button: true)
+            send(10)
+            send(6, button: true)
+            send(30)
+            expect([.open, .select], "ordinary menu remains available with direct gestures")
+        }
+        var lab = Preferences.laboratory()
+        check(lab.actions.allSatisfy(\.valid) && Gallery.presets.allSatisfy { $0.0.valid }, "starter dials")
+        let tabs = lab.actions[4]
+        var testProfile = Profile(
+            id: "demo.browser", name: "Browser", turn: tabs.id, tap: tabs.id, wheel: [tabs.id])
+        lab.controls.apps.append(testProfile)
+        check(
+            lab.controls.profile(for: testProfile.id) == testProfile
+                && lab.controls.profile(for: "unknown") == lab.controls.base, "app routing")
+        check(lab.wheel(testProfile) == [tabs], "filtered wheel")
+        let pack = try ProfilePack(testProfile, lab)
+        var other = Preferences.laboratory()
+        let dest = pack.apply(to: &other, destination: Profile())
+        check(other.action(dest.turn)?.keys == tabs.keys && dest.id.isEmpty, "transfer without overwriting app")
+        testProfile.tap = UUID()
+        check((try? ProfilePack(testProfile, lab)) == nil, "no dangling IDs")
+        lab.removeAction(tabs.id)
+        check(
+            lab.controls.apps.first?.tap == nil && lab.wheel(lab.controls.apps[0]) == lab.actions,
+            "deleted binding and fallback")
+        let bytesJSON = Data(
+            #"{"service":"agent-sessions","schemaVersion":1,"sessions":[{"id":"7250ee04-5fc0-4157-a8c6-612b74abe8d8","title":"A","project":"Project","source":"codex","running":true,"url":"file:///tmp/ignored","activityAt":10},{"id":"bad","source":"claude","sessionId":"a&b","title":"B","project":"Other","running":false,"activityAt":30}]}"#
+                .utf8)
+        let local = try SessionFeed.decode(bytesJSON)
+        check(
+            local.count == 1 && local[0].route == .open("codex://threads/7250ee04-5fc0-4157-a8c6-612b74abe8d8"),
+            "only allow recognized agent links")
         print("\(count) checks passed")
     }
 }

@@ -11,8 +11,40 @@ struct Launch {
         let bundleID = "com.apple.calculator"
         let alreadyOpen = !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
         let previous = NSWorkspace.shared.frontmostApplication
-        precondition(model.prefs.actions[6].target == "/System/Applications/Calculator.app")
+        model.prefs = Preferences.laboratory()
+        model.handle(.open)
+        model.handle(.move(3))
+        model.handle(.select)
+        guard case .minutes(25) = model.hud.state.display else { fatalError("Focus dial") }
+        model.handle(.move(1))
+        model.handle(.select)
+        precondition(model.remaining == "30:00")
+        model.stopFocus()
+        model.handle(.open)
+        model.handle(.move(4))
+        model.handle(.select)
+        guard case .rotary = model.hud.state.display else { fatalError("Custom dial") }
+        model.handle(.open)
+        model.handle(.cancel)
+        if CommandLine.arguments.contains("--local-sessions") {
+            model.handle(.open)
+            model.handle(.move(2))
+            model.handle(.select)
+            let until = Date().addingTimeInterval(4)
+            repeat {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                if case .choices = model.hud.state.display { break }
+            } while Date() < until
+            guard case .choices(let choices) = model.hud.state.display, !choices.isEmpty else {
+                fatalError("Local session feed")
+            }
+            model.handle(.move(-1))
+            precondition(model.hud.state.index == choices.count - 1)
+            model.handle(.cancel)
+            print("Local Agent Sessions picker and wraparound passed for \(choices.count) sessions")
+        }
         model.prefs = Preferences()
+        precondition(model.prefs.actions[6].target == "/System/Applications/Calculator.app")
         for offset in [-1, 1, 4] {
             model.handle(.open)
             model.handle(.move(offset))

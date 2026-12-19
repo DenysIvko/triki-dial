@@ -82,7 +82,9 @@ enum Media {
         return nil
     }
 
-    static func playPause() -> String? {
+    static func playPause() -> String? { key(16) }
+
+    static func key(_ code: Int) -> String? {
         guard CGPreflightPostEventAccess() else {
             _ = CGRequestPostEventAccess()
             return "Allow Triki Dial in Accessibility"
@@ -92,10 +94,62 @@ enum Media {
             NSEvent.otherEvent(
                 with: .systemDefined, location: .zero,
                 modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state << 8)), timestamp: 0,
-                windowNumber: 0, context: nil, subtype: 8, data1: (16 << 16) | (state << 8), data2: -1)?.cgEvent
+                windowNumber: 0, context: nil, subtype: 8, data1: (code << 16) | (state << 8), data2: -1)?.cgEvent
         }
         guard events.count == 2 else { return "Could not send media key" }
         events.forEach { $0.post(tap: .cghidEventTap) }
         return nil
+    }
+}
+
+extension Media {
+    static func toggleMic() -> String? {
+        var prop = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: 0)
+        var id: UInt32 = 0
+        var size: UInt32 = 4
+        var muted: UInt32 = 0
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &prop, 0, nil, &size, &id) == 0
+        else { return "No default input" }
+        prop.mSelector = kAudioDevicePropertyMute
+        prop.mScope = kAudioDevicePropertyScopeInput
+        guard AudioObjectGetPropertyData(id, &prop, 0, nil, &size, &muted) == 0 else {
+            return "This microphone has no mute switch"
+        }
+        muted = muted == 0 ? 1 : 0
+        return AudioObjectSetPropertyData(id, &prop, 0, nil, size, &muted) == 0
+            ? nil : "Cannot change microphone mute"
+    }
+
+    static func speakers() -> [(String, AudioDeviceID)] {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var a = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal, mElement: 0)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &a, 0, nil, &size) == 0, size > 0 else { return [] }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / 4)
+        guard AudioObjectGetPropertyData(system, &a, 0, nil, &size, &ids) == 0 else { return [] }
+        return ids.compactMap { id in
+            var check = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyDeviceCanBeDefaultDevice, mScope: kAudioDevicePropertyScopeOutput,
+                mElement: 0)
+            var flag: UInt32 = 0
+            var bytes: UInt32 = 4
+            guard AudioObjectGetPropertyData(id, &check, 0, nil, &bytes, &flag) == 0, flag == 1 else { return nil }
+            var label: Unmanaged<CFString>?
+            var name = AudioObjectPropertyAddress(
+                mSelector: kAudioObjectPropertyName, mScope: kAudioObjectPropertyScopeGlobal, mElement: 0)
+            bytes = UInt32(MemoryLayout.size(ofValue: label))
+            guard AudioObjectGetPropertyData(id, &name, 0, nil, &bytes, &label) == 0, let label else { return nil }
+            return (label.takeRetainedValue() as String, id)
+        }
+    }
+    static func switchTo(_ device: AudioDeviceID) -> Bool {
+        var id = device
+        var a = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: 0)
+        return AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, 4, &id) == 0
     }
 }
