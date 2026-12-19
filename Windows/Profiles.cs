@@ -76,10 +76,11 @@ internal sealed record PresetFile(int Version, Bindings Profile, Entry[] Actions
     public PresetFile Checked()
     {
         if (Version != 1 || Actions.Length > 64 || Actions.Select(a => a.Id).Distinct().Count() != Actions.Length ||
+            Profile.Wheel.Length > 64 || Profile.Wheel.Distinct().Count() != Profile.Wheel.Length ||
             !IDs(Profile).ToHashSet().SetEquals(Actions.Select(a => a.Id)) ||
             new[] { Profile.Turn, Profile.Held }.OfType<Guid>().Any(id => !Actions.Single(a => a.Id == id).Rotary) ||
             Actions.Any(a => a.Name.Length > 64 || !Enum.IsDefined(a.Kind) || a.Kind is Kind.File or Kind.Website or Kind.Keystroke or Kind.Sequence ||
-                a.Chord != Keys.None || a.Target != "" || a.Steps != null || (a.Kind == Kind.Dial && a.Dial?.Valid != true)))
+                a.Chord != Keys.None || a.Target != "" || a.Steps != null || (a.Kind == Kind.Dial ? a.Dial?.Valid != true : a.Dial != null)))
             throw new InvalidDataException("Share only built-in actions or custom dials.");
         return this;
     }

@@ -147,8 +147,7 @@ struct Action: Codable, Identifiable, Equatable {
         case .next: return completion(Media.key(17))
         case .previous: return completion(Media.key(18))
         case .mute: return completion(Media.key(7))
-        case .mic: return completion(Media.toggleMic())
-        case .volume, .tracks, .scroll, .dial, .scene, .agents, .focus, .voice, .output:
+        case .mic, .volume, .tracks, .scroll, .dial, .scene, .agents, .focus, .voice, .output:
             return completion("Use the controller for this action")
         case .play: return completion(Media.playPause())
         case .key:

@@ -54,6 +54,7 @@ internal sealed class Motion
     {
         ClearSpin(); Active = false; consumed = Pressed; blockUntil = now + .45; lastClick = -10;
     }
+    public void ArmDial(double now) => blockUntil = now;
 
     public Command Feed(Sample s, double now, Config config, bool volume, Bindings? profile = null)
     {

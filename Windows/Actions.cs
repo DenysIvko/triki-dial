@@ -152,7 +152,7 @@ internal static class Actions
     }
     public static bool Web(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
     public static void Open(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-    public static void Run(Entry action)
+    public static string Run(Entry action)
     {
         switch (action.Kind)
         {
@@ -162,8 +162,10 @@ internal static class Actions
             case Kind.Mic:
                 using (var audio = new MMDeviceEnumerator())
                 using (var microphone = audio.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Multimedia))
+                {
                     microphone.AudioEndpointVolume.Mute = !microphone.AudioEndpointVolume.Mute;
-                break;
+                    return microphone.AudioEndpointVolume.Mute ? "Microphone muted" : "Microphone on";
+                }
             case Kind.Dictate:
                 keybd_event((byte)Keys.LWin, 0, 0, 0);
                 try { KeysDownUp(Keys.H); } finally { keybd_event((byte)Keys.LWin, 0, 2, 0); }
@@ -174,5 +176,6 @@ internal static class Actions
             case Kind.File when File.Exists(action.Target) || Directory.Exists(action.Target): Open(action.Target); break;
             default: throw new IOException("Check the target in Edit wheel.");
         }
+        return action.Name;
     }
 }

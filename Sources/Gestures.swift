@@ -133,6 +133,11 @@ struct Gestures {
         if pressed { consumed = true }
     }
 
+    // Keep the 90 ms mechanical release guard, skip the longer post-action lockout.
+    mutating func armDial(at now: Double) {
+        disabledUntil = now
+    }
+
     mutating func feed(_ s: Sample, at time: Double, tuning t: Tuning) -> Gesture? {
         travel = 0
         let gap = lastTime.map { time - $0 } ?? 0

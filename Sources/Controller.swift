@@ -125,6 +125,7 @@ final class Controller: ObservableObject {
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             self.appID = app?.bundleIdentifier ?? ""
             if self.voice.active || self.input.showing || self.input.waitingForClick || self.input.pressed
+                || self.sessionTask != nil
                 || self.rotaryID != nil || self.rotor != nil
             {
                 self.dismiss()
@@ -318,12 +319,20 @@ final class Controller: ObservableObject {
     }
 
     func handle(_ event: Gesture) {
-        let actions = prefs.wheel(active)
         let state = hud.state
         if case .direct = event {} else { trace("gesture \(event)") }
         switch event {
+        case .direct(let delta, let pressed):
+            sessionTask?.cancel()
+            sessionTask = nil
+            signal(.turn(delta > 0 ? 1 : -1), delta)
+            let id = pressed ? active.pressed : active.turn
+            if let item = rotor ?? prefs.action(id), item.kind.rotary {
+                direct(item, delta: delta)
+            }
         case .open:
             sessionTask?.cancel()
+            sessionTask = nil
             expiry?.invalidate()
             quickVolume = false
             volume = nil
@@ -331,7 +340,7 @@ final class Controller: ObservableObject {
             rotaryID = nil
             signal(.hold)
             targetPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
-            state.actions = actions
+            state.actions = prefs.wheel(active)
             state.index = 0
             state.held = input.pressed
             state.fraction = 0
@@ -349,13 +358,16 @@ final class Controller: ObservableObject {
                 hud.state.index = pickerIndex
                 return
             }
+            let actions = state.actions
+            guard !actions.isEmpty else { return }
             state.index = ((state.index + steps) % actions.count + actions.count) % actions.count
             recent = "\(steps > 0 ? "↻" : "↺")  \(actions[state.index].name)"
             trace("position \(state.index + 1)")
         case .cancel:
-            recent = volume == nil ? "Cancelled" : "Volume set"
+            let finished = volume != nil
+            recent = finished ? "Volume set" : "Cancelled"
             dismiss()
-            signal(.cancel)
+            signal(finished ? .done : .cancel)
         case .select:
             signal(.single)
             if focusMinutes > 0 {
@@ -391,12 +403,6 @@ final class Controller: ObservableObject {
             }
             dismiss()
             perform(action)
-        case .direct(let delta, let pressed):
-            signal(.turn(delta > 0 ? 1 : -1), delta)
-            let id = pressed ? active.pressed : active.turn
-            if let item = rotor ?? prefs.action(id), item.kind.rotary {
-                direct(item, delta: delta)
-            }
         case .talkStart:
             if let pid = lastPressPID { startVoice(pid) }
         case .talkStop: voice.stop()
@@ -454,6 +460,11 @@ final class Controller: ObservableObject {
 
     private func perform(_ action: Action) {
         switch action.kind {
+        case .mic:
+            let result = Media.toggleMic()
+            recent = result.message
+            hud.toast(result.message, icon: result.icon)
+            return
         case .focus:
             if countdown != nil {
                 stopFocus()
@@ -473,9 +484,11 @@ final class Controller: ObservableObject {
                 do {
                     let rows = try await SessionFeed.read()
                     guard !Task.isCancelled else { return }
+                    self?.sessionTask = nil
                     self?.showChoices(rows.map { .agent($0) })
                 } catch {
                     if !Task.isCancelled {
+                        self?.sessionTask = nil
                         self?.hud.toast("Start Agent Sessions on this computer", icon: "bolt.horizontal.circle")
                     }
                 }
@@ -483,6 +496,8 @@ final class Controller: ObservableObject {
             return
         case .dial, .scroll, .tracks:
             rotor = action
+            input.armDial(at: now)
+            hud.state.spin = 0
             hud.show(
                 .rotary(
                     action.name, action.kind.icon, 0, action.keys?.left?.display ?? "↶",

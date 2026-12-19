@@ -9,6 +9,7 @@ internal static class Checks
         using var view = new Overlay();
         using var editor = new Editor(new Entry("Volume", Kind.Volume));
         var cfg = new Config { FirstRun = false, Daily = false };
+        if (Config.IsLab && Config.ProductName != "Triki Dial Lab") return 27;
         using var dashboard = new Dashboard(cfg, false);
         using (var preview = new Bitmap(dashboard.Width, dashboard.Height))
             dashboard.DrawToBitmap(preview, dashboard.ClientRectangle);
@@ -136,11 +137,17 @@ internal static class Checks
         if (seen.Count != 0) return 24;
         SampleDirect(24, false, 90);
         if (seen.Count == 0 || seen.Any(e => e != Command.Direct)) return 25;
+        direct.Close(time); direct.ArmDial(time); seen.Clear();
+        SampleDirect(12, false, 90);
+        if (seen.Count == 0 || seen.Any(e => e != Command.Direct)) return 26;
         using var example = new Editor(lab.Items[4], lab.Items);
         using var icon = new NotifyIcon();
-        using var signal = new TrayFeedback(icon, SystemIcons.Application);
+        var ready = SystemIcons.Application;
+        using var signal = new TrayFeedback(icon, ready);
         foreach (var pulse in Enum.GetValues<Pulse>()) signal.Show(pulse);
+        if (icon.Icon == null || icon.Icon == ready) return 28;
         signal.Stop();
+        if (icon.Icon != ready) return 29;
         return 0;
     }
 }

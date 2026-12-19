@@ -26,7 +26,7 @@ internal sealed class Editor : Form
         });
         var caption = Caption("");
         var chord = entry.Chord;
-        var dials = new FlowLayoutPanel { Width = 450, Height = 212, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        var dials = new FlowLayoutPanel { Width = 450, Height = 240, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         var dial = entry.Dial ?? new Dial(Keys.None, Keys.None);
         var slots = new[] { dial.Left, dial.Right, dial.Tap, dial.Twice };
         string[] labels = ["Left", "Right", "Click", "Double click"];

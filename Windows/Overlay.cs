@@ -142,7 +142,25 @@ internal sealed class Overlay : Form
             var brush = active ? new SolidBrush(Ink) : new SolidBrush(Color.White);
             using (brush)
             {
-                var symbol = item.Kind switch { Kind.Volume => "\uE767", Kind.PlayPause => "\uE768", Kind.File => "\uE8B7", Kind.Website => "\uE774", _ => "\uE765" };
+                var symbol = item.Kind switch
+                {
+                    Kind.Volume => "\uE767",
+                    Kind.PlayPause => "\uE768",
+                    Kind.File => "\uE8B7",
+                    Kind.Website => "\uE774",
+                    Kind.Mute => "\uE74F",
+                    Kind.Mic => "\uEC54",
+                    Kind.Dictate => "\uE720",
+                    Kind.Focus => "\uE916",
+                    Kind.Next => "\uE893",
+                    Kind.Previous => "\uE892",
+                    Kind.Tracks => "\uE8D6",
+                    Kind.Agents => "\uE8BD",
+                    Kind.Scroll => "\uE74B",
+                    Kind.Sequence => "\uE8FD",
+                    Kind.Dial => "\uE7C3",
+                    _ => "\uE765"
+                };
                 TextAt(symbol, x, y - 10, 26, 60, brush, "Segoe MDL2 Assets");
                 TextAt(item.Name, x, y + 18, 13, 91, brush);
             }

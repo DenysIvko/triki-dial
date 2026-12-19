@@ -103,7 +103,7 @@ enum Media {
 }
 
 extension Media {
-    static func toggleMic() -> String? {
+    static func toggleMic() -> (message: String, icon: String) {
         var prop = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal,
             mElement: 0)
@@ -111,15 +111,17 @@ extension Media {
         var size: UInt32 = 4
         var muted: UInt32 = 0
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &prop, 0, nil, &size, &id) == 0
-        else { return "No default input" }
+        else { return ("No default input", "exclamationmark.triangle") }
         prop.mSelector = kAudioDevicePropertyMute
         prop.mScope = kAudioDevicePropertyScopeInput
         guard AudioObjectGetPropertyData(id, &prop, 0, nil, &size, &muted) == 0 else {
-            return "This microphone has no mute switch"
+            return ("This microphone has no mute switch", "exclamationmark.triangle")
         }
         muted = muted == 0 ? 1 : 0
-        return AudioObjectSetPropertyData(id, &prop, 0, nil, size, &muted) == 0
-            ? nil : "Cannot change microphone mute"
+        guard AudioObjectSetPropertyData(id, &prop, 0, nil, size, &muted) == 0 else {
+            return ("Cannot change microphone mute", "exclamationmark.triangle")
+        }
+        return muted == 1 ? ("Microphone muted", "mic.slash.fill") : ("Microphone on", "mic.fill")
     }
 
     static func speakers() -> [(String, AudioDeviceID)] {

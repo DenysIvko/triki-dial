@@ -62,18 +62,22 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DDialVersion=$v" "/DLabBuild=1" Windows\installer.iss
       - name: Install, check gestures and UI, uninstall
         run: |
-          $folder = Join-Path $env:RUNNER_TEMP 'TrikiTest'
-          $setup = if ($env:GITHUB_EVENT_NAME -eq 'pull_request') { 'dist\Triki-Dial-Lab-Windows-x64-Setup.exe' } else { 'dist\Triki-Dial-Windows-x64-Setup.exe' }
-          $install = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES',"/DIR=$folder" -PassThru -Wait
-          if ($install.ExitCode) { throw "Setup failed $($install.ExitCode)" }
-          $check = Start-Process "$folder\TrikiDial.exe" -ArgumentList '--self-test' -PassThru -Wait
-          if ($check.ExitCode) {
-            if (Test-Path "$env:TEMP\triki-check.txt") { Get-Content "$env:TEMP\triki-check.txt" }
-            Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | Where-Object Message -Match 'TrikiDial' | Select-Object -ExpandProperty Message
-            throw "Smoke test failed $($check.ExitCode)"
+          $installers = @('dist\Triki-Dial-Windows-x64-Setup.exe')
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') { $installers += 'dist\Triki-Dial-Lab-Windows-x64-Setup.exe' }
+          foreach ($setup in $installers) {
+            $folder = Join-Path $env:RUNNER_TEMP (Split-Path -LeafBase $setup)
+            $install = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES',"/DIR=$folder" -PassThru -Wait
+            if ($install.ExitCode) { throw "Setup failed $($install.ExitCode)" }
+            if ((Test-Path "$folder\Triki.Lab") -ne ($setup -like '*-Lab-*')) { throw 'Incorrect installation type' }
+            $check = Start-Process "$folder\TrikiDial.exe" -ArgumentList '--self-test' -PassThru -Wait
+            if ($check.ExitCode) {
+              if (Test-Path "$env:TEMP\triki-check.txt") { Get-Content "$env:TEMP\triki-check.txt" }
+              Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | Where-Object Message -Match 'TrikiDial' | Select-Object -ExpandProperty Message
+              throw "Smoke test failed $($check.ExitCode)"
+            }
+            Start-Process "$folder\unins000.exe" -ArgumentList '/VERYSILENT' -Wait
+            if (Test-Path "$folder\TrikiDial.exe") { throw 'Uninstall failed' }
           }
-          Start-Process "$folder\unins000.exe" -ArgumentList '/VERYSILENT' -Wait
-          if (Test-Path "$folder\TrikiDial.exe") { throw 'Uninstall failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: Windows-x64

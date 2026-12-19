@@ -272,7 +272,7 @@ internal sealed partial class Dashboard : Form
                     if (minutes != 0) { minutes = Math.Clamp(minutes + 5 * motion.Steps, 5, 120); overlay.FocusDial(minutes); return; }
                     int n = wheelItems.Count; selected = ((selected + motion.Steps) % n + n) % n;
                     overlay.Draw(wheelItems, selected); break;
-                case Command.Close: Dismiss(); PulseTray(Pulse.Cancel); break;
+                case Command.Close: PulseTray(volume != null ? Pulse.Done : Pulse.Cancel); Dismiss(); break;
                 case Command.Select:
                     PulseTray(Pulse.Single);
                     if (volume != null) Dismiss();
@@ -338,12 +338,12 @@ internal sealed partial class Dashboard : Form
         }
         if (item.Kind == Kind.Agents) { Agents(); return; }
         if (item.Kind == Kind.Sequence) { Sequence(item); return; }
-        if (item.Rotary) { rotor = item; expires = Radio.Time + (item.Dial?.Timeout ?? 4); Notice("Turn · " + item.Name); return; }
+        if (item.Rotary) { motion.ArmDial(Radio.Time); rotor = item; expires = Radio.Time + (item.Dial?.Timeout ?? 4); Notice("Turn · " + item.Name); return; }
         if (item.Kind is Kind.Keystroke or Kind.Dictate && !TargetOK())
         {
             Notice("Switch to the target app and try again"); return;
         }
-        Actions.Run(item); overlay.Draw(cfg.Items, 0, message: item.Name);
+        Notice(Actions.Run(item));
     }
     async void CheckUpdate(bool silent)
     {

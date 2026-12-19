@@ -254,6 +254,8 @@ struct SettingsView: View {
     private var focused: Int { min(model.focus, actions.count - 1) }
 
     var body: some View {
+        let preview = tab == 4 || tab == 5 ? model.prefs.wheel(model.profile) : actions
+        let index = preview.firstIndex { $0.id == actions[focused].id } ?? 0
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
@@ -268,10 +270,11 @@ struct SettingsView: View {
                     }
                 }.frame(height: 24)
                 Spacer()
-                Wheel(actions: actions, index: focused, compact: true) { i in
-                    model.focus = i
+                Wheel(actions: preview, index: index, compact: true) { i in
+                    guard let chosen = actions.firstIndex(where: { $0.id == preview[i].id }) else { return }
+                    model.focus = chosen
                     tab = 0
-                    model.editing = actions[i]
+                    model.editing = actions[chosen]
                 }
                 .scaleEffect(0.845).frame(width: 396, height: 396)
                 Spacer()

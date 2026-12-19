@@ -249,6 +249,15 @@ struct Checks {
             send(6, button: true)
             send(30)
             expect([.open, .select], "ordinary menu remains available with direct gestures")
+            engine.close(at: time)
+            engine.armDial(at: time)
+            send(12, rotation: 90)
+            check(
+                !events.isEmpty
+                    && events.allSatisfy {
+                        if case .direct(let d, false) = $0 { return d > 0 }
+                        return false
+                    }, "dial accepts a turn within a quarter second of selection")
         }
         var lab = Preferences.laboratory()
         check(lab.actions.allSatisfy(\.valid) && Gallery.presets.allSatisfy { $0.0.valid }, "starter dials")
