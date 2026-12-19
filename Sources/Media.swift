@@ -3,16 +3,7 @@ import AudioToolbox
 import CoreAudio
 
 enum Media {
-    // Fifty detents per turn cover 0 to 100 at the default 2% step.
-    static let degreesPerStep = 360.0 / 50
-
-    static func change(_ old: Float, steps: Int, percent: Int) -> Float {
-        let level = Int((old * 100).rounded()) + steps * percent
-        return Float(min(100, max(0, level))) / 100
-    }
-
-    // Use the active endpoint's virtual main control, retaining stereo balance and mute.
-    static func volume(steps: Int = 0, percent: Int = 2) -> Float? {
+    private static func defaultOutput() -> AudioDeviceID? {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultOutputDevice,
             mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
@@ -22,22 +13,37 @@ enum Media {
             AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device)
                 == noErr
         else { return nil }
-        address.mScope = kAudioDevicePropertyScopeOutput
+        return device
+    }
+
+    // Read once on entry. Don't accumulate deltas from a stale or rounded hardware reading.
+    struct Output {
+        let initial: Float
+        let device: AudioDeviceID
+        let address: AudioObjectPropertyAddress
+
+        func set(_ level: Int) -> Bool {
+            guard defaultOutput() == device else { return false }
+            var property = address
+            var amount = Float(level) / 100
+            return AudioObjectSetPropertyData(
+                device, &property, 0, nil, UInt32(MemoryLayout.size(ofValue: amount)), &amount) == noErr
+        }
+    }
+
+    static func output() -> Output? {
+        guard let device = defaultOutput() else { return nil }
+        var address = AudioObjectPropertyAddress(
+            mSelector: 0, mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
         for selector in [kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyVolumeScalar] {
             address.mSelector = selector
             var writable = DarwinBoolean(false)
             var amount: Float = 0
-            size = UInt32(MemoryLayout.size(ofValue: amount))
+            var size = UInt32(MemoryLayout.size(ofValue: amount))
             guard AudioObjectIsPropertySettable(device, &address, &writable) == noErr, writable.boolValue,
                 AudioObjectGetPropertyData(device, &address, 0, nil, &size, &amount) == noErr, amount.isFinite
             else { continue }
-            if steps != 0 {
-                amount = change(amount, steps: steps, percent: percent)
-                guard AudioObjectSetPropertyData(device, &address, 0, nil, size, &amount) == noErr else {
-                    return nil
-                }
-            }
-            return amount
+            return Output(initial: amount, device: device, address: address)
         }
         return nil
     }

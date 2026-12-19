@@ -36,7 +36,9 @@ internal sealed class Dashboard : Form
     readonly Label reading = new() { AutoSize = true };
     readonly ComboBox quick = Dropdown(), strong = Dropdown();
     readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
-    bool editing, updating, adjusting, quit, locked, resume;
+    bool editing, updating, quit, locked, resume;
+    VolumeMotion? volume;
+    string outputId = "";
     int selected;
     IntPtr original;
     const string Repo = "https://github.com/DenysIvko/triki-dial";
@@ -142,7 +144,7 @@ internal sealed class Dashboard : Form
         status.Text = connection.Text = message;
         tray.Icon = radio.Live ? ready : attention;
         tray.Text = "Triki Dial · " + (radio.Paused ? message + " · Right-click to reconnect" : message);
-        motion = new(); adjusting = false; overlay.Dismiss();
+        motion = new(); volume = null; overlay.Dismiss();
     }
 
     void Session(object? sender, SessionSwitchEventArgs e)
@@ -219,31 +221,40 @@ internal sealed class Dashboard : Form
         if (cfg.Double == id) cfg.Double = null; if (cfg.Strong == id) cfg.Strong = null;
         cfg.Items.RemoveAt(i); RefreshList(Math.Min(i, cfg.Items.Count - 1)); Changed();
     }
-    void Dismiss() { motion.Close(Radio.Time); adjusting = false; overlay.Dismiss(); }
+    void Dismiss() { motion.Close(Radio.Time); volume = null; overlay.Dismiss(); }
     void SampleReceived(Sample s)
     {
         if (editing || locked) return;
-        var command = motion.Feed(s, Radio.Time, cfg, adjusting);
+        var command = motion.Feed(s, Radio.Time, cfg, volume != null);
         if (Visible && !motion.Pressed && motion.Impact != 0) reading.Text = $"Last click impact   {motion.Impact:0.00} g";
         try
         {
+            if (volume != null && motion.Travel != 0)
+            {
+                int previous = volume.Level;
+                volume.Turn(motion.Travel);
+                if (volume.Level != previous) Actions.SetVolume(outputId, volume.Level);
+                overlay.UpdatePointer(volume.Position, volume.Level);
+                return;
+            }
             switch (command)
             {
                 case Command.Open:
                     original = Actions.GetForegroundWindow(); selected = 0; overlay.Draw(cfg.Items, selected); break;
                 case Command.Move:
-                    if (adjusting) { overlay.Draw(cfg.Items, 0, Actions.Volume(motion.Steps * cfg.Step)); break; }
                     int n = cfg.Items.Count; selected = ((selected + motion.Steps) % n + n) % n;
                     overlay.Draw(cfg.Items, selected); break;
                 case Command.Close: Dismiss(); break;
                 case Command.Select:
-                    if (adjusting) Dismiss(); else Run(cfg.Items[selected]); break;
+                    if (volume != null) Dismiss(); else Run(cfg.Items[selected]); break;
                 case Command.Double:
                 case Command.Strong:
                     original = Actions.GetForegroundWindow();
                     if (cfg.Items.Find(x => x.Id == (command == Command.Double ? cfg.Double : cfg.Strong)) is Entry item) Run(item);
                     break;
             }
+            if (volume == null && motion.Active && motion.Travel != 0)
+                overlay.UpdatePointer((selected % 8 + motion.Fraction) / Motion.VisibleItems(cfg.Items.Count, selected));
         }
         catch { Dismiss(); overlay.Draw(cfg.Items, 0, message: "Action unavailable. Check your settings."); }
     }
@@ -251,7 +262,13 @@ internal sealed class Dashboard : Form
     {
         if (item.Kind == Kind.Volume)
         {
-            motion.Start(Radio.Time); adjusting = true; overlay.Draw(cfg.Items, 0, Actions.Volume(0)); return;
+            var output = Actions.ReadVolume();
+            outputId = output.Id;
+            volume = new(output.Initial, Motion.VisibleItems(cfg.Items.Count, cfg.Items.IndexOf(item)), cfg.Step);
+            motion.Start(Radio.Time);
+            overlay.Draw(cfg.Items, 0, volume.Level);
+            overlay.UpdatePointer(volume.Position, volume.Level);
+            return;
         }
         Dismiss();
         if (item.Kind == Kind.Keystroke && (original != Actions.GetForegroundWindow() || original == Handle))

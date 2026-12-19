@@ -28,7 +28,7 @@ Choose **Add action**. Set a name and a target, save, then use the arrows to reo
 | Keystroke | Record one combination. Switch to the program to control before opening the wheel. A focus change during selection cancels delivery. |
 | Apple Shortcut | On Mac, run an existing workflow by name. Test it first in Shortcuts to resolve prompts. |
 
-At the default 2% step size, one full turn covers the volume range. The ring starts at the top and shows the current output level.
+The white dot follows the same turns as the shortcut wheel. With eight items and the default 30° per item, a 30° turn moves the dot one eighth of the circle in either mode. The volume ring starts at the current output level. The dot moves continuously while the sound changes in steps of 2% by default. At 100%, turn counterclockwise to lower the volume. At 0%, turn clockwise to raise it.
 
 <img src="Docs/volume.png" alt="Circular volume dial, 42% full clockwise from the top" width="360">
 

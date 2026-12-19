@@ -80,16 +80,19 @@ internal static class Actions
         keys.Reverse();
         foreach (var k in keys) keybd_event(k, 0, 2, 0);
     }
-    internal static float ChangeVolume(float scalar, int delta) =>
-        Math.Clamp((int)Math.Round(scalar * 100, MidpointRounding.AwayFromZero) + delta, 0, 100) / 100f;
-
-    public static int Volume(int delta)
+    public static (string Id, float Initial) ReadVolume()
     {
         using var audio = new MMDeviceEnumerator();
         using var output = audio.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-        var control = output.AudioEndpointVolume;
-        if (delta != 0) control.MasterVolumeLevelScalar = ChangeVolume(control.MasterVolumeLevelScalar, delta);
-        return (int)Math.Round(control.MasterVolumeLevelScalar * 100, MidpointRounding.AwayFromZero);
+        return (output.ID, output.AudioEndpointVolume.MasterVolumeLevelScalar);
+    }
+
+    public static void SetVolume(string id, int level)
+    {
+        using var audio = new MMDeviceEnumerator();
+        using var output = audio.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+        if (id != output.ID) throw new InvalidOperationException("Audio output changed");
+        output.AudioEndpointVolume.MasterVolumeLevelScalar = level / 100f;
     }
     public static bool Web(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
     public static void Open(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });

@@ -26,6 +26,8 @@ struct Gestures {
     private(set) var held = 0.0
     private(set) var lastImpact = 0.0
     private(set) var fraction = 0.0
+    // Signed travel in wheel items for this sample, including sub-step motion.
+    private(set) var travel = 0.0
     private(set) var pressed = false
     private(set) var consumed = false
     private var candidateAt = 0.0
@@ -65,6 +67,7 @@ struct Gestures {
     }
 
     mutating func feed(_ s: Sample, at time: Double, tuning t: Tuning) -> Gesture? {
+        travel = 0
         let gap = lastTime.map { time - $0 } ?? 0
         if gap > 0.45 {
             let wasOpen = showing
@@ -186,7 +189,8 @@ struct Gestures {
             return nil
         }
         lastInteraction = time
-        fraction += (rate + (turning ? 0 : pendingRate)) / (52 * t.step)
+        travel = (rate + (turning ? 0 : pendingRate)) / (52 * t.step)
+        fraction += travel
         pendingRate = rate
         turning = true
         if abs(fraction) >= 0.68 {
@@ -195,5 +199,37 @@ struct Gestures {
             return .move(steps)
         }
         return nil
+    }
+}
+
+func visibleItems(_ count: Int, at index: Int) -> Int {
+    min(count - index / 8 * 8, 8)
+}
+
+// Keep the pointer continuous even when the audio endpoint updates in coarse steps.
+struct VolumeMotion {
+    private(set) var position: Double
+    private(set) var level: Int
+    let items: Int
+    let step: Int
+
+    init(initial: Float, items: Int, step: Int) {
+        position = min(1, max(0, Double(initial)))
+        level = Int((position * 100).rounded())
+        self.items = items
+        self.step = max(1, step)
+    }
+
+    mutating func turn(_ travel: Double) {
+        position = min(1, max(0, position + travel / Double(items)))
+        let delta = position * 100 - Double(level)
+        if position <= 0.000001 {
+            level = 0
+        } else if position >= 0.999999 {
+            level = 100
+        } else {
+            let steps = Int((abs(delta) + 0.000001) / Double(step))
+            level += (delta < 0 ? -1 : 1) * steps * step
+        }
     }
 }

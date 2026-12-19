@@ -114,30 +114,47 @@ struct Checks {
         expect([], "volume remains visible before timeout")
         send(30)
         expect([.cancel], "volume closes after four seconds")
-        check(Media.change(0.99, steps: 2, percent: 2) == 1, "upper volume limit")
-        check(Media.change(0.01, steps: -1, percent: 2) == 0, "lower volume limit")
-        t = Tuning(timeout: 4, step: Media.degreesPerStep)
-        engine.begin(at: time)
-        var volume: Float = 0
-        func turnDial(_ degrees: Double, to target: Float) {
-            send(52, rotation: degrees)
-            for event in events {
-                guard case .move(let steps) = event else { preconditionFailure("unexpected volume event") }
-                volume = Media.change(volume, steps: steps, percent: 2)
+        check(visibleItems(14, at: 9) == 6, "use the current page of the wheel")
+        for (items, degrees, reverse) in [(8, 30.0, false), (6, 45.0, true)] {
+            t = Tuning(timeout: 4, step: degrees, reverse: reverse)
+            engine.begin(at: time)
+            var dial = VolumeMotion(initial: 0.5, items: items, step: 2)
+            var moved = 0
+            func turn(_ n: Int, _ rate: Double) {
+                for _ in 0..<n {
+                    send(1, rotation: rate)
+                    dial.turn(engine.travel)
+                    if case .move(let steps) = events.last { moved += steps }
+                    events = []
+                    let pointer = 0.5 + (Double(moved) + engine.fraction) / Double(items)
+                    check(abs(dial.position - pointer) < 0.00001, "volume tracks the menu pointer every frame")
+                }
             }
-            events = []
-            check(volume == target, "turn \(degrees) degrees to \(target), got \(volume)")
+            turn(2, degrees)
+            check(dial.position != 0.5 && dial.level == 50, "dot moves before the first audio step")
+            turn(50, degrees)
+            check(moved == (reverse ? -1 : 1), "same degrees per item and reverse setting")
+            turn(52, -degrees)
+            turn(10, 0)
+            check(abs(dial.position - 0.5) < 0.00001, "direction change and stop")
+            send(6, button: true)
+            send(8)
+            expect([.select], "click exits volume mode")
         }
-        turnDial(180, to: 0.5)
-        turnDial(180, to: 1)
-        turnDial(72, to: 1)
-        turnDial(-360, to: 0)
-        turnDial(-72, to: 0)
-        turnDial(36, to: 0.1)
-        send(6, button: true)
-        send(8)
-        expect([.select], "click exits volume mode")
-        check(Media.change(0.023, steps: -1, percent: 2) == 0, "displayed zero sets exact zero")
+        var dial = VolumeMotion(initial: 1, items: 8, step: 2)
+        dial.turn(2)
+        check(dial.position == 1 && dial.level == 100, "upper volume limit")
+        dial.turn(-0.02)
+        check(dial.position < 1 && dial.level == 100, "immediate counterclockwise travel from maximum")
+        dial.turn(-3.98)
+        check(abs(dial.position - 0.5) < 0.00001 && dial.level == 50, "half a wheel")
+        dial.turn(-6)
+        check(dial.position == 0 && dial.level == 0, "lower volume limit")
+        dial.turn(0.8)
+        check(dial.level == 10, "no overshoot to unwind")
+        var coarse = VolumeMotion(initial: 0.023, items: 8, step: 5)
+        coarse.turn(-0.2)
+        check(coarse.level == 0, "exact zero even for an uneven last step")
         check(AppOptions.isNewer("v1.10.0", than: "1.9.9"), "version ordering")
         check(!AppOptions.isNewer("v2.0.0-rc", than: "1.0.0"), "ignore prereleases")
         var p = Preferences()

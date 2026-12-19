@@ -17,14 +17,21 @@ internal static class Checks
         if (frames.Count != 1 || !frames[0].Down || cfg.Items[0].Kind != Kind.Volume || view.Width <= 0) return 1;
         Motion motion = new(); double time = 0;
         var events = new List<Command>();
-        float level = 0;
+        var dial = new VolumeMotion(.5f, cfg.Items.Count, cfg.Step);
+        int moved = 0;
         void Feed(int count, bool pressed = false, float rate = 0, bool volume = false)
         {
             for (int i = 0; i < count; i++)
             {
                 time += 1d / 52;
                 var e = motion.Feed(new Sample(pressed, new Vector3(0, 0, -rate), Vector3.UnitZ), time, cfg, volume);
-                if (volume && e == Command.Move) level = Actions.ChangeVolume(level, motion.Steps * cfg.Step);
+                if (volume)
+                {
+                    dial.Turn(motion.Travel);
+                    if (e == Command.Move) moved += motion.Steps;
+                    double menu = .5 + (moved + motion.Fraction) / cfg.Items.Count;
+                    if (Math.Abs(menu - dial.Position) > .00001) throw new Exception("Pointer travel mismatch");
+                }
                 if (e != Command.None) events.Add(e);
             }
         }
@@ -39,26 +46,42 @@ internal static class Checks
         if (!motion.Active) return 5;
         Feed(20, volume: true);
         if (motion.Active || events.Last() != Command.Close) return 6;
-        motion.Start(time);
-        Feed(52, rate: 180, volume: true);
-        if (level != .5f) return 7;
-        Feed(52, rate: 180, volume: true);
-        if (level != 1) return 8;
-        Feed(52, rate: 72, volume: true);
-        if (level != 1) return 9;
-        Feed(52, rate: -360, volume: true);
-        if (level != 0 || Actions.ChangeVolume(.023f, -2) != 0) return 11;
-        Feed(52, rate: -72, volume: true);
-        if (level != 0) return 12;
-        Feed(52, rate: 36, volume: true);
-        if (level != .1f) return 13;
+        foreach (bool reverse in new[] { false, true })
+        {
+            cfg.Reverse = reverse;
+            cfg.Degrees = reverse ? 45 : 30;
+            motion.Start(time);
+            Feed(2, rate: cfg.Degrees, volume: true);
+            if (dial.Position == .5 || dial.Level != 50) return 7;
+            Feed(50, rate: cfg.Degrees, volume: true);
+            if (moved != (reverse ? -1 : 1)) return 8;
+            Feed(52, rate: -cfg.Degrees, volume: true);
+            Feed(10, volume: true);
+            if (Math.Abs(dial.Position - .5) > .00001) return 9;
+        }
+        dial = new VolumeMotion(1, 8, 2);
+        dial.Turn(2);
+        if (dial.Position != 1 || dial.Level != 100) return 11;
+        dial.Turn(-.02);
+        if (dial.Position >= 1 || dial.Level != 100) return 12;
+        dial.Turn(-3.98);
+        if (dial.Level != 50) return 13;
+        dial.Turn(-6);
+        if (dial.Position != 0 || dial.Level != 0) return 15;
+        dial.Turn(.8);
+        if (dial.Level != 10) return 16;
         // Sample the middle of each quadrant clockwise from 12 o'clock.
         using var image = new Bitmap(494, 494);
         using var g = Graphics.FromImage(image);
         Point[] points = [new(384, 110), new(384, 384), new(110, 384), new(110, 110)];
         for (int filled = 4; filled >= 0; filled--)
         {
-            Overlay.PaintVolumeRing(g, filled * 25);
+            g.Clear(Color.Black);
+            Overlay.PaintVolumeRing(g, filled / 4d);
+            Overlay.PaintPointer(g, filled / 4d);
+            Point[] tips = [new(247, 13), new(481, 247), new(247, 481), new(13, 247)];
+            var tip = tips[filled % 4];
+            if (image.GetPixel(tip.X, tip.Y).ToArgb() != Color.White.ToArgb()) return 17;
             for (int i = 0; i < points.Length; i++)
             {
                 var color = image.GetPixel(points[i].X, points[i].Y);

@@ -27,7 +27,9 @@ internal sealed class Decoder
 internal enum Command { None, Open, Move, Select, Close, Double, Strong }
 internal sealed class Motion
 {
-    const float VolumeDegrees = 360f / 50; // One turn at the default 2% step.
+    public static int VisibleItems(int count, int index) => Math.Min(count - index / 8 * 8, 8);
+    public double Travel { get; private set; }
+    public double Fraction => angle;
     public bool Active { get; private set; }
     public bool Pressed { get; private set; }
     public float Impact { get; private set; }
@@ -35,7 +37,8 @@ internal sealed class Motion
     double pressAt, lastActivity, lastClick = -10, blockUntil, turnAfter, candidate, flipped;
     bool consumed;
     int changes;
-    float angle, prior, face, peak;
+    double angle;
+    float prior, face, peak;
     Vector3 gravity, bias;
     bool turning;
 
@@ -51,6 +54,7 @@ internal sealed class Motion
 
     public Command Feed(Sample s, double now, Config config, bool volume)
     {
+        Travel = 0;
         float impact = Math.Abs(s.Accel.Length() - 1);
         if (impact < .25f) gravity = Vector3.Lerp(gravity, Vector3.Normalize(s.Accel), .14f);
         if (s.Spin.Length() < 4 && impact < .08f) bias = Vector3.Lerp(bias, s.Spin, .025f);
@@ -95,10 +99,27 @@ internal sealed class Motion
         { prior = 0; return Command.None; }
         if (prior * rate <= 0) { prior = rate; turning = false; return Command.None; }
         lastActivity = now;
-        angle += (rate + (turning ? 0 : prior)) / (52 * (volume ? VolumeDegrees : config.Degrees));
+        Travel = (rate + (turning ? 0 : prior)) / (52d * config.Degrees);
+        angle += Travel;
         prior = rate; turning = true;
         if (Math.Abs(angle) < .68) return Command.None;
         Steps = (int)Math.Round(angle); angle -= Steps;
         return Command.Move;
+    }
+}
+
+// Keep the pointer continuous even when the audio endpoint updates in coarse steps.
+internal sealed class VolumeMotion(float initial, int items, int step)
+{
+    public double Position { get; private set; } = Math.Clamp(initial, 0, 1);
+    public int Level { get; private set; } = (int)Math.Round(initial * 100, MidpointRounding.AwayFromZero);
+
+    public void Turn(double travel)
+    {
+        Position = Math.Clamp(Position + travel / items, 0, 1);
+        double delta = Position * 100 - Level;
+        if (Position <= .000001) Level = 0;
+        else if (Position >= .999999) Level = 100;
+        else Level += Math.Sign(delta) * (int)((Math.Abs(delta) + .000001) / step) * step;
     }
 }
