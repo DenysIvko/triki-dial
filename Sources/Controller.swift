@@ -120,7 +120,7 @@ final class Controller: ObservableObject {
         guard suspended.isEmpty, editing == nil, let latest = frames.last else { return }
         for f in frames {
             if f.down || simd_length(f.gyro) > 30 { lastActive = clock }
-            tuning.step = adjusting ? 7.5 : prefs.step
+            tuning.step = adjusting ? Media.degreesPerStep : prefs.step
             tuning.timeout = adjusting ? Double(prefs.volumeTimeout ?? 4) : 18
             let wasPressed = input.pressed
             let event = input.feed(f, at: clock, tuning: tuning)
@@ -209,13 +209,13 @@ final class Controller: ObservableObject {
     }
 
     private func perform(_ action: Action) {
-        hud.hide()
         if action.kind == .volume {
             adjusting = true
             input.begin(at: now)
             adjust(0)
             return
         }
+        hud.hide()
         recent = "Running \(action.name)"
         action.run { [weak self] error in
             guard let self else { return }

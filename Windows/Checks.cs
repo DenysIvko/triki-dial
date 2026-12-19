@@ -15,12 +15,14 @@ internal static class Checks
         if (frames.Count != 1 || !frames[0].Down || cfg.Items[0].Kind != Kind.Volume || view.Width <= 0) return 1;
         Motion motion = new(); double time = 0;
         var events = new List<Command>();
+        float level = 0;
         void Feed(int count, bool pressed = false, float rate = 0, bool volume = false)
         {
             for (int i = 0; i < count; i++)
             {
                 time += 1d / 52;
                 var e = motion.Feed(new Sample(pressed, new Vector3(0, 0, -rate), Vector3.UnitZ), time, cfg, volume);
+                if (volume && e == Command.Move) level = Actions.ChangeVolume(level, motion.Steps * cfg.Step);
                 if (e != Command.None) events.Add(e);
             }
         }
@@ -35,6 +37,32 @@ internal static class Checks
         if (!motion.Active) return 5;
         Feed(20, volume: true);
         if (motion.Active || events.Last() != Command.Close) return 6;
+        motion.Start(time);
+        Feed(52, rate: 180, volume: true);
+        if (level != .5f) return 7;
+        Feed(52, rate: 180, volume: true);
+        if (level != 1) return 8;
+        Feed(52, rate: 72, volume: true);
+        if (level != 1) return 9;
+        Feed(52, rate: -360, volume: true);
+        if (level != 0 || Actions.ChangeVolume(.023f, -2) != 0) return 11;
+        Feed(52, rate: -72, volume: true);
+        if (level != 0) return 12;
+        Feed(52, rate: 36, volume: true);
+        if (level != .1f) return 13;
+        // Sample the middle of each quadrant clockwise from 12 o'clock.
+        using var image = new Bitmap(494, 494);
+        using var g = Graphics.FromImage(image);
+        Point[] points = [new(384, 110), new(384, 384), new(110, 384), new(110, 110)];
+        for (int filled = 4; filled >= 0; filled--)
+        {
+            Overlay.PaintVolumeRing(g, filled * 25);
+            for (int i = 0; i < points.Length; i++)
+            {
+                bool lit = image.GetPixel(points[i].X, points[i].Y).ToArgb() == Overlay.Mint.ToArgb();
+                if (lit != (i < filled)) return 14;
+            }
+        }
         return 0;
     }
 }

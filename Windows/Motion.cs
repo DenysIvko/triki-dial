@@ -27,6 +27,7 @@ internal sealed class Decoder
 internal enum Command { None, Open, Move, Select, Close, Double, Strong }
 internal sealed class Motion
 {
+    const float VolumeDegrees = 360f / 50; // One turn at the default 2% step.
     public bool Active { get; private set; }
     public bool Pressed { get; private set; }
     public float Impact { get; private set; }
@@ -94,7 +95,7 @@ internal sealed class Motion
         { prior = 0; return Command.None; }
         if (prior * rate <= 0) { prior = rate; turning = false; return Command.None; }
         lastActivity = now;
-        angle += (rate + (turning ? 0 : prior)) / (52 * (volume ? 7.5f : config.Degrees));
+        angle += (rate + (turning ? 0 : prior)) / (52 * (volume ? VolumeDegrees : config.Degrees));
         prior = rate; turning = true;
         if (Math.Abs(angle) < .68) return Command.None;
         Steps = (int)Math.Round(angle); angle -= Steps;

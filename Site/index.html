@@ -13,7 +13,7 @@
 <body>
   <header>
     <a class="brand" href="./"><img src="icon.png" alt="" width="42" height="42">Triki Dial</a>
-    <nav><a href="#setup">Setup</a><a href="https://github.com/DenysIvko/triki-dial">GitHub ↗</a></nav>
+    <nav><a href="#setup">Setup</a><a href="https://kivdra.com/about/">About</a><a href="https://github.com/DenysIvko/triki-dial">GitHub ↗</a></nav>
   </header>
   <main>
     <section class="hero">
@@ -37,12 +37,14 @@
         <div class="dial" tabindex="0" role="group" aria-label="Interactive demo. Use arrow keys to turn, Enter to click.">
           <div class="ticks"></div>
           <div id="pointer"></div>
+          <div id="ring" aria-hidden="true"></div>
           <div id="items"></div>
           <button id="center" aria-live="polite">
+            <svg id="speaker" aria-hidden="true" viewBox="0 0 24 24"><path/></svg>
             <span id="counter"></span><strong id="selection"></strong><span id="hint"></span>
           </button>
         </div>
-        <div class="controls"><button id="prev" aria-label="Turn left">↶</button><span>Try the wheel</span><button id="next" aria-label="Turn right">↷</button></div>
+        <div class="controls"><button id="prev" aria-label="Turn left">↶</button><span id="instructions">Try the wheel</span><button id="next" aria-label="Turn right">↷</button></div>
       </div>
     </section>
     <section id="setup">
@@ -55,7 +57,7 @@
       </div>
     </section>
     <section id="tips">
-      <details><summary>How do I control music?</summary><p>Choose Play/Pause to toggle playback. Choose Volume and turn the dial. Click to finish or wait four seconds. You can adjust the timeout and step size. On a Mac, media keys may require Accessibility access.</p></details>
+      <details><summary>How do I control music?</summary><p>Choose Play/Pause to toggle playback. Choose Volume. Turn clockwise to fill the ring and counterclockwise to lower the volume to zero. Click to finish or wait four seconds. You can adjust the timeout and step size. On a Mac, media keys may require Accessibility access.</p></details>
       <details><summary>How do I cancel or reconnect?</summary><p>Hold again for a second to close the wheel. The default idle period is 15 minutes to save battery. Press once to wake the cap, or choose Reconnect if it's still going to sleep.</p></details>
       <details><summary>What stays on my computer?</summary><p>Your controller data, gestures and shortcuts stay local. The app checks GitHub for new releases once a day. You can disable these checks in settings.</p></details>
     </section>

@@ -112,6 +112,28 @@ struct Checks {
         expect([.cancel], "volume closes after four seconds")
         check(Media.change(0.99, steps: 2, percent: 2) == 1, "upper volume limit")
         check(Media.change(0.01, steps: -1, percent: 2) == 0, "lower volume limit")
+        t = Tuning(timeout: 4, step: Media.degreesPerStep)
+        engine.begin(at: time)
+        var volume: Float = 0
+        func turnDial(_ degrees: Double, to target: Float) {
+            send(52, rotation: degrees)
+            for event in events {
+                guard case .move(let steps) = event else { preconditionFailure("unexpected volume event") }
+                volume = Media.change(volume, steps: steps, percent: 2)
+            }
+            events = []
+            check(volume == target, "turn \(degrees) degrees to \(target), got \(volume)")
+        }
+        turnDial(180, to: 0.5)
+        turnDial(180, to: 1)
+        turnDial(72, to: 1)
+        turnDial(-360, to: 0)
+        turnDial(-72, to: 0)
+        turnDial(36, to: 0.1)
+        send(6, button: true)
+        send(8)
+        expect([.select], "click exits volume mode")
+        check(Media.change(0.023, steps: -1, percent: 2) == 0, "displayed zero sets exact zero")
         check(AppOptions.isNewer("v1.10.0", than: "1.9.9"), "version ordering")
         check(!AppOptions.isNewer("v2.0.0-rc", than: "1.0.0"), "ignore prereleases")
         var p = Preferences()

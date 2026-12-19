@@ -4,23 +4,8 @@ import SwiftUI
 let mint = Color(red: 0.41, green: 0.96, blue: 0.78)
 let ink = Color(red: 0.055, green: 0.09, blue: 0.12)
 
-struct Wheel: View {
-    let actions: [Action]
-    let index: Int
-    var fraction = 0.0
-    var held = false
-    var compact = false
-    var choose: ((Int) -> Void)?
-
-    private func point(_ angle: Double, _ r: Double) -> CGSize {
-        CGSize(width: sin(angle) * r, height: -cos(angle) * r)
-    }
-
+private struct DialFace: View {
     var body: some View {
-        let start = index / 8 * 8
-        let count = min(actions.count - start, 8)
-        let angle = Double.pi * 2 / Double(count)
-        let current = actions[index]
         ZStack {
             Circle()
                 .fill(
@@ -41,6 +26,79 @@ struct Wheel: View {
                     context.rotate(by: .degrees(3))
                 }
             }
+        }
+    }
+}
+
+struct VolumeDial: View {
+    let value: Int
+
+    private var speaker: String {
+        switch value {
+        case 0: return "speaker.slash.fill"
+        case 1...33: return "speaker.wave.1.fill"
+        case 34...66: return "speaker.wave.2.fill"
+        default: return "speaker.wave.3.fill"
+        }
+    }
+
+    var body: some View {
+        let amount = Double(value) / 100
+        ZStack {
+            DialFace()
+            ZStack {
+                Circle().stroke(.white.opacity(0.11), lineWidth: 18)
+                Circle().trim(from: 0, to: amount)
+                    .stroke(mint, lineWidth: 18)
+                    .rotationEffect(.degrees(-90))
+                Circle().fill(mint).frame(width: 8, height: 8).shadow(color: mint, radius: 6)
+                    .offset(y: -224).rotationEffect(.degrees(amount * 360))
+                    .opacity(value == 0 ? 0 : 1)
+            }
+            .frame(width: 366, height: 366)
+            .animation(.linear(duration: 0.075), value: value)
+            VStack(spacing: 10) {
+                Image(systemName: speaker)
+                    .font(.system(size: 35, weight: .medium)).frame(height: 42)
+                Text("VOLUME").tracking(2.2)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                Text("\(value)%").font(.system(size: 82, weight: .semibold, design: .rounded))
+                    .monospacedDigit().foregroundStyle(.white)
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.counterclockwise")
+                    Image(systemName: "minus")
+                    Spacer().frame(width: 28)
+                    Image(systemName: "plus")
+                    Image(systemName: "arrow.clockwise")
+                }.font(.system(size: 19, weight: .semibold))
+            }.foregroundStyle(mint)
+        }
+        .frame(width: 466, height: 466)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Volume")
+        .accessibilityValue("\(value)%")
+    }
+}
+
+struct Wheel: View {
+    let actions: [Action]
+    let index: Int
+    var fraction = 0.0
+    var held = false
+    var compact = false
+    var choose: ((Int) -> Void)?
+
+    private func point(_ angle: Double, _ r: Double) -> CGSize {
+        CGSize(width: sin(angle) * r, height: -cos(angle) * r)
+    }
+
+    var body: some View {
+        let start = index / 8 * 8
+        let count = min(actions.count - start, 8)
+        let angle = Double.pi * 2 / Double(count)
+        let current = actions[index]
+        ZStack {
+            DialFace()
             Circle().stroke(.white.opacity(0.11), lineWidth: 1).frame(width: 235, height: 235)
             Circle().fill(mint).frame(width: 8, height: 8).shadow(color: mint, radius: 6)
                 .offset(point((Double(index - start) + fraction) * angle, 224))
@@ -108,6 +166,12 @@ final class DialState: ObservableObject {
 struct Overlay: View {
     @ObservedObject var state: DialState
 
+    private func hint(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 14, weight: .medium))
+            .padding(.vertical, 8).padding(.horizontal, 17).background(ink, in: Capsule())
+    }
+
     var body: some View {
         VStack(spacing: 14) {
             switch state.display {
@@ -115,18 +179,10 @@ struct Overlay: View {
             case .wheel:
                 Wheel(
                     actions: state.actions, index: state.index, fraction: state.fraction, held: state.held)
-                Text("Hold 1 second to cancel")
-                    .font(.system(size: 14, weight: .medium))
-                    .padding(.vertical, 8).padding(.horizontal, 17).background(ink, in: Capsule())
+                hint("Hold 1 second to cancel")
             case .volume(let value):
-                VStack(spacing: 16) {
-                    Image(systemName: value == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill")
-                        .foregroundStyle(mint).font(.system(size: 36))
-                    Text("\(value)%").font(.system(size: 42, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                    ProgressView(value: Double(value), total: 100).tint(mint).frame(width: 225)
-                    Text("Turn to adjust  ·  Click to finish").foregroundStyle(.white.opacity(0.8))
-                }.padding(30).background(ink, in: RoundedRectangle(cornerRadius: 34))
+                VolumeDial(value: value)
+                hint("Click to finish")
             case .hold(let progress):
                 HStack(spacing: 14) {
                     ZStack {

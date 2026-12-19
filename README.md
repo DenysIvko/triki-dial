@@ -20,12 +20,16 @@ Choose **Add action**. Set a name and a target, save, then use the arrows to reo
 
 | Action | Behavior |
 | --- | --- |
-| Volume | Click once to enter. Turn clockwise for louder or counterclockwise for quieter. Click to exit or leave it for four seconds. Set the step and timeout in the app settings. Fixed-level audio devices may require their own controls. |
+| Volume | Click once to enter. Turn clockwise to fill the ring or counterclockwise to empty it. The dial stops at 0% and 100%. Click to exit or leave it for four seconds. Set the step and timeout in the app settings. Fixed-level audio devices may require their own controls. |
 | Play/Pause | Send the system play/pause key to the active media session. |
 | App or file | Open an application, document or folder. |
 | Website | Open an HTTP or HTTPS address in the default browser. |
 | Keystroke | Record one combination. Switch to the program to control before opening the wheel. A focus change during selection cancels delivery. |
 | Apple Shortcut | On Mac, run an existing workflow by name. Test it first in Shortcuts to resolve prompts. |
+
+At the default 2% step size, one full turn covers the volume range. The ring starts at the top and shows the current output level.
+
+<img src="Docs/volume.png" alt="Circular volume dial, 42% full clockwise from the top" width="360">
 
 In **Gestures**, adjust the hold time, rotation sensitivity, direction and flip cancellation. Double-click and strong-click actions can run without opening the wheel. Both are off on fresh installs. Last impact measures a short acceleration peak in g around the click. The button reports only pressed or released, so hand movement influences this estimate. Use reversible shortcuts.
 

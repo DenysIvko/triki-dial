@@ -3,8 +3,12 @@ import AudioToolbox
 import CoreAudio
 
 enum Media {
+    // Fifty detents per turn cover 0 to 100 at the default 2% step.
+    static let degreesPerStep = 360.0 / 50
+
     static func change(_ old: Float, steps: Int, percent: Int) -> Float {
-        min(1, max(0, old + Float(steps * percent) / 100))
+        let level = Int((old * 100).rounded()) + steps * percent
+        return Float(min(100, max(0, level))) / 100
     }
 
     // Use the active endpoint's virtual main control, retaining stereo balance and mute.

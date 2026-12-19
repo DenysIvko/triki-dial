@@ -24,9 +24,9 @@ internal sealed class Overlay : Form
     public void Draw(List<Entry> actions, int selected, int level = -1, string? message = null)
     {
         timer.Stop(); items = actions; index = selected; volume = level; notice = message;
-        bool wheel = message == null && level < 0;
+        bool wheel = message == null;
         var bounds = Screen.FromPoint(Cursor.Position).WorkingArea;
-        int w = wheel ? 494 : 380, h = wheel ? 494 : level < 0 ? 88 : 182;
+        int w = wheel ? 494 : 380, h = wheel ? 494 : 88;
         SetBounds(bounds.Left + (bounds.Width - w) / 2, bounds.Top + (bounds.Height - h) / 2, w, h);
         using var shape = new GraphicsPath();
         if (wheel) shape.AddEllipse(ClientRectangle);
@@ -41,6 +41,20 @@ internal sealed class Overlay : Form
         Invalidate();
         if (message != null) timer.Start();
     }
+    internal static void PaintVolumeRing(Graphics g, int level)
+    {
+        var track = new Rectangle(53, 53, 388, 388);
+        using var pen = new Pen(Color.FromArgb(40, 51, 61), 19);
+        g.DrawEllipse(pen, track);
+        if (level == 0) return;
+        pen.Color = Mint;
+        if (level == 100) g.DrawEllipse(pen, track);
+        else g.DrawArc(pen, track, -90, 3.6f * level);
+        double angle = Math.Tau * level / 100;
+        using var dot = new SolidBrush(Mint);
+        g.FillEllipse(dot, 243 + 234 * (float)Math.Sin(angle), 243 - 234 * (float)Math.Cos(angle), 8, 8);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
@@ -53,21 +67,26 @@ internal sealed class Overlay : Form
             g.DrawString(text, font, color, new RectangleF(x - width / 2, y - size, width, size * 2), fmt);
         }
         if (notice != null) { TextAt(notice, 190, 44, 16, 352, mint); return; }
-        if (volume >= 0)
-        {
-            TextAt("Volume   " + volume + "%", 190, 54, 30, 330, mint);
-            g.FillRectangle(Brushes.DimGray, 40, 94, 300, 6); g.FillRectangle(mint, 40, 94, 3 * volume, 6);
-            TextAt("Turn to adjust   ·   Click to finish", 190, 135, 15, 350, Brushes.White); return;
-        }
         using var pen = new Pen(Color.FromArgb(54, 73, 82), 2);
-        g.DrawEllipse(pen, 127, 127, 240, 240);
-        int start = index / 8 * 8, count = Math.Min(items.Count - start, 8);
         for (int i = 0; i < 120; i++)
         {
             double a = Math.Tau * i / 120;
             float dx = (float)Math.Sin(a), dy = (float)Math.Cos(a), r = i % 5 == 0 ? 223 : 229;
             g.DrawLine(pen, 247 + r * dx, 247 - r * dy, 247 + 234 * dx, 247 - 234 * dy);
         }
+        if (volume >= 0)
+        {
+            PaintVolumeRing(g, volume);
+            var speaker = volume switch { 0 => "\uE74F", <= 33 => "\uE993", <= 66 => "\uE994", _ => "\uE995" };
+            TextAt(speaker, 247, 146, 36, 90, mint, "Segoe MDL2 Assets");
+            TextAt("V O L U M E", 247, 187, 14, 180, mint);
+            TextAt($"{volume}%", 247, 243, 80, 310, Brushes.White);
+            TextAt("↶  −        +  ↷", 247, 317, 22, 240, mint);
+            TextAt("Click to finish", 247, 364, 16, 200, Brushes.LightGray);
+            return;
+        }
+        g.DrawEllipse(pen, 127, 127, 240, 240);
+        int start = index / 8 * 8, count = Math.Min(items.Count - start, 8);
         for (int i = 0; i < count; i++)
         {
             double a = Math.Tau * i / count;

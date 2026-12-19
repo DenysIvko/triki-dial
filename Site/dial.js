@@ -24,11 +24,19 @@ function draw(message) {
     b.classList.toggle('active',i === index);
     b.setAttribute('aria-pressed',String(i === index));
   });
-  el('pointer').style.transform = 'rotate(' + 360 * index / items.length + 'deg)';
+  dial.classList.toggle('volume', mode);
+  const angle = mode ? level * 3.6 : 360 * index / items.length;
+  el('pointer').style.transform = 'rotate(' + angle + 'deg)';
+  el('pointer').hidden = mode && level === 0;
+  el('ring').style.setProperty('--fill', angle + 'deg');
+  el('instructions').textContent = mode ? 'Drag the ring' : 'Try the wheel';
+  el('prev').setAttribute('aria-label', mode ? 'Decrease volume' : 'Turn left');
+  el('next').setAttribute('aria-label', mode ? 'Increase volume' : 'Turn right');
+  el('speaker').firstElementChild.setAttribute('d', level ? items[0][1] : 'M3 9h4l5-4v14l-5-4H3z M16 9l6 6 M16 15l6-6');
   el('counter').textContent = mode ? 'VOLUME' : (index + 1) + ' / ' + items.length;
   el('selection').textContent = mode ? level + '%' : items[index][0];
   el('hint').textContent = message || (mode ? 'Click to finish' : 'Click to try');
-  if (mode || message) reset = setTimeout(() => { mode = false; draw(); }, mode ? 4000 : 1400);
+  if ((mode && !drag) || message) reset = setTimeout(() => { mode = false; draw(); }, mode ? 4000 : 1400);
 }
 function turn(direction) {
   if (mode) level = Math.min(100, Math.max(0,level + direction * 2));
@@ -44,6 +52,34 @@ el('center').onclick = clickDial;
 el('prev').onclick = () => turn(-1);
 el('next').onclick = () => turn(1);
 const dial = document.querySelector('.dial');
+const ring = el('ring');
+let drag;
+function angleAt(event) {
+  const box = ring.getBoundingClientRect();
+  return Math.atan2(event.clientY - box.top - box.height / 2, event.clientX - box.left - box.width / 2);
+}
+ring.onpointerdown = e => {
+  if (!mode || drag || e.button !== 0) return;
+  ring.setPointerCapture(e.pointerId);
+  drag = { id: e.pointerId, angle: angleAt(e), value: level };
+  clearTimeout(reset);
+};
+ring.onpointermove = e => {
+  if (!mode || drag?.id !== e.pointerId) return;
+  const angle = angleAt(e);
+  const delta = angle - drag.angle;
+  // Take the short path across the angle discontinuity and stop at either end.
+  const turns = Math.atan2(Math.sin(delta), Math.cos(delta)) / (2 * Math.PI);
+  drag.angle = angle;
+  drag.value = Math.max(0, Math.min(100, drag.value + turns * 100));
+  level = Math.round(drag.value);
+  draw();
+};
+ring.onlostpointercapture = e => {
+  if (drag?.id !== e.pointerId) return;
+  drag = undefined;
+  draw();
+};
 dial.addEventListener('keydown', e => {
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
     e.preventDefault(); turn(e.key === 'ArrowRight' ? 1 : -1);

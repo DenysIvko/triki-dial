@@ -22,6 +22,9 @@ struct Render {
                 Color(nsColor: .windowBackgroundColor)), "editor")
         try save(wheel, "wheel")
         try save(SettingsView(model: model, tab: 3), "app")
+        for value in [0, 1, 25, 50, 75, 99, 100] {
+            try save(VolumeDial(value: value), "volume-\(value)")
+        }
         model.hud.state.display = .volume(42)
         try save(Overlay(state: model.hud.state), "volume")
         var many = model.prefs.actions
