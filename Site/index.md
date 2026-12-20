@@ -13,6 +13,8 @@ Wydawca nie jest zweryfikowany. Porównaj sumę SHA-256 pobranego pliku z plikie
 
 ## Jak połączyć Triki przez Bluetooth?
 
+[Instrukcja instalacji Triki Dial](https://triki.kivdra.com/#setup) obejmuje macOS i Windows. Do połączenia potrzebujesz komputera z Bluetooth LE.
+
 1. Zamknij Żappkę i inne aplikacje połączone z kontrolerem.
 2. Włącz Bluetooth, uruchom Triki Dial i zezwól aplikacji na korzystanie z Bluetooth.
 3. Naciśnij środek kapsla i poczekaj na połączenie. Triki Dial wyszukuje urządzenie bezpośrednio, więc nie musisz go parować na systemowej liście urządzeń Bluetooth.
