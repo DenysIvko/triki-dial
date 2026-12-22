@@ -1,8 +1,10 @@
 Triki Dial connects a Żabka Triki to a Mac or Windows PC over Bluetooth LE. Hold for one second, release, turn and click.
 
-- Volume now moves the pointer and ring immediately, even when the audio driver is busy. The app applies the latest requested level in the background and skips superseded writes.
-- The white dot in Volume follows the wheel's rotation speed and direction, including movement between audio steps. Turn counterclockwise to lower the volume to zero or clockwise to raise it to 100%.
-- A blue dial in the menu bar or system tray means Triki is sending motion data. A yellow triangle means it is unavailable. Open the icon's menu to see the status and reconnect.
+- All eight slots fit on one wheel. Choose from five system controls and your own shortcuts. Change the label and icon for each slot.
+- The Mac editor reads your Apple Shortcuts library. Windows accepts local .lnk shortcuts. Earlier wheel settings are preserved separately.
+- Single, double, triple and four clicks initially control play/pause, next, previous and volume. Reassign them in Gestures.
+- The tray shows press, click count and rotation. Turning the controller while idle leaves volume and brightness alone. Select either dial to adjust it on supported hardware.
+- On Mac, the app requests Accessibility on launch for media keys.
 
 - **Mac** - Open the universal DMG and drag Triki Dial to Applications.
 - **Windows x64** - Run the per-user Setup installer. The .NET runtime is included.

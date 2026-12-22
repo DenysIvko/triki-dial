@@ -6,7 +6,7 @@ final class AppOptions: ObservableObject {
     @Published var loginNote = ""
     @Published var updateNote = ""
     @Published var newer = false
-    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0"
     private let releases = URL(string: "https://github.com/DenysIvko/triki-dial/releases/latest")!
 
     func start() {

@@ -87,34 +87,44 @@ struct Checks {
         send(6, button: true)
         send(20)
         expect([.select], "click")
-        send(15)
-        send(7, button: true, acceleration: 3)
-        send(6)
-        send(7, button: true)
-        send(26)
-        expect([], "quick actions default off")
-        t.quickDouble = true
-        t.quickImpact = true
-        send(6, button: true)
-        send(8)
-        send(6, button: true)
-        send(26)
-        expect([.doubleClick], "double")
-        send(6, button: true, acceleration: 2.1)
-        send(26)
-        expect([.strongClick], "strong")
+        for n in 1...4 {
+            send(33)
+            for i in 1...n {
+                send(5, button: true, acceleration: 2.1)
+                send(2)
+                check(engine.releasedCount == i, "show the click count immediately")
+                send(6)
+                if i < 4 { expect([], "no premature click action") }
+            }
+            send(26)
+            expect([.clicks(n)], "run only the complete sequence")
+        }
         check(abs(engine.lastImpact - 1.1) < 0.001, "impact subtracts rest")
         send(1, button: true)
         send(52)
         expect([], "bounce")
-
+        send(5, button: true)
+        send(7)
+        time += 0.8
+        send(50)
+        expect([], "connection gap discards click")
+        send(6, button: true)
+        send(7)
+        send(60, button: true)
+        send(25)
+        expect([.open], "hold suppresses previous click")
+        engine.close(at: time)
+        send(58, rotation: -90)
+        check(
+            engine.rotation != 0 && engine.travel == 0 && engine.fraction == 0,
+            "idle tray motion cannot change levels")
+        expect([], "idle turn sends no command")
         t.timeout = 4
         open()
         send(180)
         expect([], "volume remains visible before timeout")
         send(30)
         expect([.cancel], "volume closes after four seconds")
-        check(visibleItems(14, at: 9) == 6, "use the current page of the wheel")
         for (items, degrees, reverse) in [(8, 30.0, false), (6, 45.0, true)] {
             t = Tuning(timeout: 4, step: degrees, reverse: reverse)
             engine.begin(at: time)
@@ -181,14 +191,39 @@ struct Checks {
         check(AppOptions.isNewer("v1.10.0", than: "1.9.9"), "version ordering")
         check(!AppOptions.isNewer("v2.0.0-rc", than: "1.0.0"), "ignore prereleases")
         var p = Preferences()
-        check(p.actions[0].kind == .volume && p.actions[1].kind == .play, "default media actions")
-        check(p.actions.allSatisfy(\.valid), "starter apps installed")
-        p.actions.append(Action(name: "Single test", kind: .shortcut, target: "One task"))
-        p.doubleID = p.actions.last!.id
-        let restored = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(p))
-        check(p.actions == restored.actions && p.doubleID == restored.doubleID, "preferences round trip")
-        check(!Action(name: "Bad", kind: .web, target: "file:///etc").valid, "inappropriate web target")
-        check(Action(name: "Example", kind: .web, target: "https://example.com").valid, "website")
+        check(
+            p.actions.map(\.kind) == [
+                .volume, .play, .brightness, .next, .previous, .shortcut, .shortcut, .shortcut,
+            ], "one compact wheel")
+        check((1...4).compactMap { p.binding($0)?.kind } == [.play, .next, .previous, .volume], "click order")
+        let fixture = "Example (test) (7250ee04-5fc0-4157-a8c6-612b74abe8d8)\nBad (unknown)"
+        let rows = Shortcut.parse(fixture)
+        check(rows.count == 1 && rows.first?.name == "Example (test)", "parse Shortcuts identities")
+        p.actions[5].choose(rows[0])
+        check(p.actions[5].valid && p.actions[5].name == rows[0].name, "import name")
+        p.actions[5].name = "Custom"
+        p.actions[5].symbol = "bolt.fill"
+        p.actions[5].choose(Shortcut(name: "Renamed", id: rows[0].id))
+        check(p.actions[5].name == "Custom" && p.actions[5].icon == "bolt.fill", "keep custom label and icon")
+        p.clicks[2] = p.actions[5].id
+        p.actions.swapAt(1, 5)
+        let suite = UUID().uuidString
+        let store = UserDefaults(suiteName: suite)!
+        defer { store.removePersistentDomain(forName: suite) }
+        let old = Data(
+            #"{"actions":[{"kind":"App or file","name":"Finder"},{"kind":"Apple Shortcut","target":"Task","name":"Example"}],"step":40,"reverse":true}"#
+                .utf8)
+        store.set(old, forKey: "settings")
+        let upgraded = Preferences.load(store)
+        check(
+            upgraded.reverse && upgraded.step == 40 && upgraded.actions[5].target == "Task",
+            "restore custom shortcuts")
+        p.save(store)
+        let restored = Preferences.load(store)
+        check(
+            restored.actions == p.actions && restored.binding(3)?.shortcutID == rows[0].id,
+            "saved binding survives reorder")
+        check(store.data(forKey: "settings") == old, "keep old config for rollback")
         print("\(count) checks passed")
     }
 }

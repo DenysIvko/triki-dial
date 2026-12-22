@@ -56,6 +56,7 @@ private struct DialPointer: View {
 struct VolumeDial: View {
     let value: Int
     let position: Double
+    var brightness = false
 
     private var speaker: String {
         switch value {
@@ -78,9 +79,9 @@ struct VolumeDial: View {
             .frame(width: 366, height: 366)
             DialPointer(turns: position)
             VStack(spacing: 10) {
-                Image(systemName: speaker)
+                Image(systemName: brightness ? "sun.max.fill" : speaker)
                     .font(.system(size: 35, weight: .medium)).frame(height: 42)
-                Text("VOLUME").tracking(2.2)
+                Text(brightness ? "BRIGHTNESS" : "VOLUME").tracking(2.2)
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                 Text("\(value)%").font(.system(size: 82, weight: .semibold, design: .rounded))
                     .monospacedDigit().foregroundStyle(.white)
@@ -95,7 +96,7 @@ struct VolumeDial: View {
         }
         .frame(width: 466, height: 466)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Volume")
+        .accessibilityLabel(brightness ? "Brightness" : "Volume")
         .accessibilityValue("\(value)%")
     }
 }
@@ -109,15 +110,14 @@ struct Wheel: View {
     var choose: ((Int) -> Void)?
 
     var body: some View {
-        let start = index / 8 * 8
-        let count = visibleItems(actions.count, at: index)
+        let count = actions.count
         let angle = Double.pi * 2 / Double(count)
         let current = actions[index]
         ZStack {
             DialFace()
             Circle().stroke(.white.opacity(0.11), lineWidth: 1).frame(width: 235, height: 235)
-            DialPointer(turns: (Double(index - start) + fraction) / Double(count))
-            ForEach(start..<(start + count), id: \.self) { i in
+            DialPointer(turns: (Double(index) + fraction) / Double(count))
+            ForEach(0..<count, id: \.self) { i in
                 let selected = i == index
                 Button {
                     choose?(i)
@@ -134,7 +134,7 @@ struct Wheel: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .offset(point(Double(i - start) * angle, 159))
+                .offset(point(Double(i) * angle, 159))
             }
             VStack(spacing: 10) {
                 Text("\(index + 1) / \(actions.count)")
@@ -146,7 +146,8 @@ struct Wheel: View {
                     .frame(width: 204)
                 Text(
                     compact
-                        ? "Select to edit" : held ? "Release to turn" : "Click to run"
+                        ? "Select to edit"
+                        : held ? "Release to turn" : current.unassigned ? "Click to set up" : "Click to run"
                 )
                 .foregroundStyle(.white.opacity(0.78)).font(.system(size: 16))
                 HStack(spacing: 12) {
@@ -166,7 +167,7 @@ enum Display {
     case hidden
     case hold(Double)
     case wheel
-    case volume(Int, position: Double)
+    case level(Int, position: Double, brightness: Bool)
     case toast(String, String)
 }
 
@@ -196,8 +197,8 @@ struct Overlay: View {
                 Wheel(
                     actions: state.actions, index: state.index, fraction: state.fraction, held: state.held)
                 hint("Hold 1 second to cancel")
-            case .volume(let value, let position):
-                VolumeDial(value: value, position: position)
+            case .level(let value, let position, let brightness):
+                VolumeDial(value: value, position: position, brightness: brightness)
                 hint("Click to finish")
             case .hold(let progress):
                 HStack(spacing: 14) {

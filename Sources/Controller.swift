@@ -15,10 +15,21 @@ final class Controller: ObservableObject {
     let radio = Radio()
     let hud = HUD()
     let meter = Meter()
+    let signals = Signals()
+    var openSettings: (() -> Void)?
+    @Published var authorized = AXIsProcessTrusted()
+
+    func requestAccessibility() {
+        authorized = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+    }
+    private func signal(_ pulse: Pulse, _ delta: Double = 0) {
+        if prefs.animate { signals.send(pulse, delta: delta) }
+    }
     @Published var prefs = Preferences.load() {
         didSet {
             prefs.save()
-            if input.showing { dismiss() }
+            dismiss()
+            signals.stop()
         }
     }
     @Published var status = "Starting Bluetooth"
@@ -27,8 +38,9 @@ final class Controller: ObservableObject {
     @Published var connected = false
     @Published var paused = false
     let options = AppOptions()
-    private var volume: (motion: VolumeMotion, output: Media.Output)?
+    private var levelDial: (motion: VolumeMotion, output: LevelOutput)?
     private let volumeWriter = VolumeWriter()
+    private let brightnessWriter = VolumeWriter()
     @Published var recent = "Ready"
     @Published var focus = 0
     @Published var editing: Action? {
@@ -41,7 +53,6 @@ final class Controller: ObservableObject {
     private var lastActive = now
     private var measureFrom = now
     private var count = 0
-    private var targetPID: pid_t?
     private var suspended = Set<Notification.Name>()
 
     func start() {
@@ -55,6 +66,7 @@ final class Controller: ObservableObject {
             if !live {
                 self.dismiss()
                 self.input = Gestures()
+                self.signals.stop()
                 self.battery = ""
                 self.firmware = ""
                 self.meter.hz = 0
@@ -117,7 +129,7 @@ final class Controller: ObservableObject {
     }
 
     func dismiss() {
-        volume = nil
+        levelDial = nil
         input.close(at: now)
         hud.hide()
     }
@@ -135,20 +147,23 @@ final class Controller: ObservableObject {
         guard suspended.isEmpty, editing == nil, let latest = frames.last else { return }
         for f in frames {
             if f.down || simd_length(f.gyro) > 30 { lastActive = clock }
-            tuning.timeout = volume == nil ? 18 : Double(prefs.volumeTimeout ?? 4)
+            tuning.timeout = levelDial == nil ? 18 : Double(prefs.volumeTimeout)
             let wasPressed = input.pressed
             let event = input.feed(f, at: clock, tuning: tuning)
+            if !wasPressed && input.pressed { signal(.press) }
+            if input.releasedCount > 0 { signal(.clicks(input.releasedCount)) }
+            if input.rotation != 0 { signal(.turn(input.rotation > 0 ? 1 : -1), input.rotation) }
             if wasPressed != input.pressed {
                 trace(
                     "button \(input.pressed ? "down" : "up"), impact \(String(format:"%.2f",input.lastImpact)) g")
             }
-            if volume != nil && input.travel != 0 {
+            if levelDial != nil && input.travel != 0 {
                 adjust(input.travel)
             } else if let event {
                 handle(event)
             }
         }
-        if input.showing && volume == nil {
+        if input.showing && levelDial == nil {
             if hud.state.held != input.pressed { hud.state.held = input.pressed }
             if hud.state.fraction != input.fraction { hud.state.fraction = input.fraction }
         } else if !input.showing && input.pressed && !input.consumed && input.held > 0.32 {
@@ -175,7 +190,7 @@ final class Controller: ObservableObject {
         trace("gesture \(event)")
         switch event {
         case .open:
-            targetPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            signal(.hold)
             state.index = 0
             state.actions = actions
             state.held = input.pressed
@@ -188,63 +203,70 @@ final class Controller: ObservableObject {
             recent = "\(steps > 0 ? "↻" : "↺")  \(actions[state.index].name)"
             trace("position \(state.index + 1)")
         case .cancel:
-            recent = volume == nil ? "Cancelled" : "Volume set"
-            volume = nil
-            hud.hide()
+            recent = levelDial == nil ? "Cancelled" : levelName + " set"
+            signal(levelDial == nil ? .cancel : .done)
+            dismiss()
         case .select:
-            if volume != nil {
+            signal(.clicks(1))
+            if levelDial != nil {
+                recent = levelName + " set"
                 dismiss()
-                recent = "Volume set"
                 return
             }
-            let action = state.actions[state.index]
-            if action.kind == .key
-                && targetPID != NSWorkspace.shared.frontmostApplication?.processIdentifier
-            {
-                hud.toast("Active app changed. Try again.", icon: "exclamationmark.triangle")
-                return
-            }
-            perform(action)
-        case .doubleClick, .strongClick:
-            let id = event == .doubleClick ? prefs.doubleID : prefs.strongID
-            if let action = actions.first(where: { $0.id == id }) { perform(action) }
+            guard state.actions.indices.contains(state.index) else { return }
+            perform(state.actions[state.index])
+        case .clicks(let count):
+            if let action = prefs.binding(count) { perform(action) }
         }
     }
+    private var levelName: String { levelDial?.output.brightness == true ? "Brightness" : "Volume" }
 
     private func adjust(_ travel: Double) {
-        guard var dial = volume else { return }
+        guard var dial = levelDial else { return }
         let previous = dial.motion.level
         dial.motion.turn(travel)
-        volume = dial
+        levelDial = dial
         let level = dial.motion.level
-        hud.state.display = .volume(level, position: dial.motion.position)
+        hud.state.display = .level(level, position: dial.motion.position, brightness: dial.output.brightness)
         guard level != previous else { return }
-        recent = "Volume · \(level)%"
-        volumeWriter.submit { [weak self, output = dial.output] in
+        recent = "\(levelName) · \(level)%"
+        let writer = dial.output.brightness ? brightnessWriter : volumeWriter
+        writer.submit { [weak self, output = dial.output] in
             guard !output.set(level) else { return }
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.volume?.output.session == output.session else { return }
+                guard let self, self.levelDial?.output.session == output.session else { return }
                 self.dismiss()
-                self.hud.toast("Check the audio output and try again", icon: "speaker.slash")
+                self.hud.toast(
+                    output.brightness ? "Cannot change display brightness" : "Check the audio output",
+                    icon: "exclamationmark.triangle")
             }
         }
     }
 
     private func perform(_ action: Action) {
-        if action.kind == .volume {
-            guard let output = Media.output() else {
+        if action.unassigned {
+            dismiss()
+            focus = prefs.actions.firstIndex { $0.id == action.id } ?? 0
+            openSettings?()
+            editing = action
+            return
+        }
+        if action.kind == .volume || action.kind == .brightness {
+            let brightness = action.kind == .brightness
+            guard let output = LevelOutput.open(brightness: brightness) else {
                 dismiss()
-                hud.toast("This output has no software volume control", icon: "speaker.slash")
+                hud.toast(
+                    brightness ? "Brightness unavailable on this display" : "No software volume control",
+                    icon: "exclamationmark.triangle")
                 return
             }
-            let index = prefs.actions.firstIndex(where: { $0.id == action.id }) ?? 0
             let motion = VolumeMotion(
-                initial: output.initial, items: visibleItems(prefs.actions.count, at: index),
-                step: prefs.volumeStep ?? 2)
-            volume = (motion, output)
+                initial: output.initial, items: prefs.actions.count,
+                step: prefs.volumeStep)
+            levelDial = (motion, output)
             input.begin(at: now)
-            recent = "Volume · \(motion.level)%"
-            hud.show(.volume(motion.level, position: motion.position))
+            recent = "\(levelName) · \(motion.level)%"
+            hud.show(.level(motion.level, position: motion.position, brightness: brightness))
             return
         }
         hud.hide()
