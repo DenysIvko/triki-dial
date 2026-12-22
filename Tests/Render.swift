@@ -7,7 +7,7 @@ struct Render {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let model = Controller()
-        model.prefs = Preferences()
+        model.prefs = Preferences.laboratory()
         model.connected = true
         model.status = "Triki"
         model.battery = "35%"
@@ -15,6 +15,31 @@ struct Render {
         let view = SettingsView(model: model)
         let wheel = Wheel(actions: model.prefs.actions, index: 0)
         try save(view, "settings")
+        try save(SettingsView(model: model, tab: 5), "gallery")
+        try save(SettingsView(model: model, tab: 0), "actions")
+        try save(Editor(action: Gallery.tabs, save: { _ in }), "custom")
+        model.hud.state.display = .minutes(25)
+        try save(Overlay(state: model.hud.state), "focus")
+        let examples = [
+            "Review API changes", "Design music controls", "New onboarding", "Build packages", "Explain shortcut",
+            "Write project notes", "Explore camera", "Translate guide",
+        ]
+        let rows: [Choice] = examples.enumerated().map { i, title in
+            .agent(
+                SessionRow(
+                    source: i % 2 == 0 ? "codex" : "claude", title: title,
+                    project: ["Dashboard", "Triki", "Kivdra", "Desktop", "Actions", "Notes", "Photo", "Travel"][i],
+                    id: UUID().uuidString, sessionId: nil, running: i < 2, unread: i == 2,
+                    status: i == 3 ? "failed" : "completed", activityAt: 100))
+        }
+        try save(Orbit(rows: rows, index: 1, fraction: 0.1), "agents")
+        model.connected = false
+        model.standby = true
+        model.status = "Stable version is running"
+        try save(view, "standby")
+        model.connected = true
+        model.standby = false
+        model.status = "Triki"
         try save(SettingsView(model: model, tab: 1), "gestures")
         try save(SettingsView(model: model, tab: 2), "device")
         try save(

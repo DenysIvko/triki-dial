@@ -9,6 +9,7 @@ internal static class Checks
         using var view = new Overlay();
         using var editor = new Editor(new Entry("Volume", Kind.Volume));
         var cfg = new Config { FirstRun = false, Daily = false };
+        if (Config.IsLab && Config.ProductName != "Triki Dial Lab") return 27;
         using var dashboard = new Dashboard(cfg, false);
         using (var preview = new Bitmap(dashboard.Width, dashboard.Height))
             dashboard.DrawToBitmap(preview, dashboard.ClientRectangle);
@@ -112,6 +113,41 @@ internal static class Checks
         }
         resume.Set();
         if (!finished.Wait(3000) || !writes.SequenceEqual([0, 100])) return 19;
+        var lab = Catalog.Starter();
+        if (lab.Action(lab.Everywhere.Turn)?.Kind != Kind.Volume || lab.Action(lab.Everywhere.Held)?.Kind != Kind.Tracks) return 20;
+        var restored = PresetFile.Export(lab, lab.Everywhere).Import(lab);
+        if (restored.Tap != lab.Everywhere.Tap || restored.Twice != lab.Everywhere.Twice) return 21;
+        Motion direct = new();
+        List<Command> seen = [];
+        void SampleDirect(int n, bool down = false, int spin = 0)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                time += 1d / 52;
+                var result = direct.Feed(new Sample(down, new Vector3(0, 0, -spin), Vector3.UnitZ), time, lab, false, lab.Everywhere);
+                if (result != Command.None) seen.Add(result);
+            }
+        }
+        SampleDirect(40); SampleDirect(5, true); SampleDirect(27);
+        SampleDirect(6, true); SampleDirect(6); SampleDirect(6, true); SampleDirect(30);
+        if (!seen.SequenceEqual([Command.Single, Command.Double])) return 22;
+        seen.Clear(); SampleDirect(60, true, 100); SampleDirect(32);
+        if (seen.Count == 0 || seen.Any(e => e != Command.Alternate)) return 23;
+        seen.Clear(); SampleDirect(6, false, 30); SampleDirect(20);
+        if (seen.Count != 0) return 24;
+        SampleDirect(24, false, 90);
+        if (seen.Count == 0 || seen.Any(e => e != Command.Direct)) return 25;
+        direct.Close(time); direct.ArmDial(time); seen.Clear();
+        SampleDirect(12, false, 90);
+        if (seen.Count == 0 || seen.Any(e => e != Command.Direct)) return 26;
+        using var example = new Editor(lab.Items[4], lab.Items);
+        using var icon = new NotifyIcon();
+        var ready = SystemIcons.Application;
+        using var signal = new TrayFeedback(icon, ready);
+        foreach (var pulse in Enum.GetValues<Pulse>()) signal.Show(pulse);
+        if (icon.Icon == null || icon.Icon == ready) return 28;
+        signal.Stop();
+        if (icon.Icon != ready) return 29;
         return 0;
     }
 }

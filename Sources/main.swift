@@ -37,21 +37,32 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         model.statusChanged = { [weak self] in self?.updateStatus() }
+        model.signals.render = { [weak self] image, label in
+            guard let self, self.model.connected else { return }
+            self.item.button?.image = image ?? self.ready
+            if label != self.lastLabel { self.updateStatus() }
+        }
         updateStatus()
         model.options.start()
         model.start()
-        if !UserDefaults.standard.bool(forKey: "welcomed") || CommandLine.arguments.contains("--settings") {
+        if model.standby || !UserDefaults.standard.bool(forKey: "welcomed")
+            || CommandLine.arguments.contains("--settings")
+        {
             settings()
             UserDefaults.standard.set(true, forKey: "welcomed")
         }
     }
 
+    private var lastLabel = ""
+    private var product: String { Controller.isLab ? "Triki Dial Lab" : "Triki Dial" }
+
     private func updateStatus() {
-        item.button?.image = model.connected ? ready : attention
-        item.button?.title = " Triki"
+        item.button?.image = model.connected ? (model.signals.preview ?? ready) : attention
+        item.button?.title = model.remaining.isEmpty ? (Controller.isLab ? " Lab" : "") : " " + model.remaining
         let detail = model.connected ? "Connected · \(model.status) \(model.battery)" : model.connectionHint
-        item.button?.toolTip = "Triki Dial · \(detail)"
-        item.button?.setAccessibilityLabel("Triki Dial, \(detail)")
+        lastLabel = model.signals.label
+        item.button?.toolTip = "\(product) · \(detail) · \(lastLabel)"
+        item.button?.setAccessibilityLabel("\(product), \(detail), \(lastLabel)")
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -62,22 +73,30 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         add(model.connected ? "\(model.status)  \(model.battery)" : model.connectionHint, nil)
         if !model.connected {
-            add(model.paused ? "Connect" : "Reconnect now", #selector(reconnect))
+            add(model.standby ? "Switch to Lab" : model.paused ? "Connect" : "Reconnect now", #selector(reconnect))
         }
         menu.addItem(.separator())
+        add("Profile · " + model.active.name, nil)
+        if !model.remaining.isEmpty { add("Stop focus · " + model.remaining, #selector(stopTimer)) }
         add("Edit wheel...", #selector(settings), ",")
         add(model.options.newer ? "Download update..." : "Check for updates...", #selector(update))
         if !model.paused { add("Disconnect", #selector(toggleConnection)) }
         menu.addItem(.separator())
+        if Controller.isLab, NSWorkspace.shared.urlForApplication(withBundleIdentifier: "local.triki.dial") != nil
+        {
+            add("Back to stable", #selector(backToStable))
+        }
         add("Quit Triki Dial", #selector(quit), "q")
     }
+
+    @objc func stopTimer() { model.stopFocus() }
 
     @objc func settings() {
         if window == nil {
             let w = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 850, height: 606),
+                contentRect: NSRect(x: 0, y: 0, width: 972, height: 674),
                 styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-            w.title = "Triki Dial"
+            w.title = product
             w.appearance = NSAppearance(named: .darkAqua)
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: SettingsView(model: model))
@@ -104,9 +123,18 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func toggleConnection() { model.togglePause() }
     @objc func reconnect() { model.reconnect() }
+    @objc func backToStable() {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "local.triki.dial") else {
+            return
+        }
+        if !model.standby { model.radio.pause(true) }
+        NSWorkspace.shared.openApplication(at: url, configuration: .init()) { app, _ in
+            DispatchQueue.main.async { if app != nil { NSApp.terminate(nil) } }
+        }
+    }
     @objc func quit() { NSApp.terminate(nil) }
 
-    func applicationWillTerminate(_ notification: Notification) { model.radio.pause(true) }
+    func applicationWillTerminate(_ notification: Notification) { model.shutdown() }
 }
 
 let app = NSApplication.shared

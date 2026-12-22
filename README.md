@@ -4,6 +4,8 @@ Turn a Żabka Triki into a Bluetooth shortcut wheel for macOS and Windows. Hold 
 
 [Download](https://github.com/DenysIvko/triki-dial/releases/latest) · [Website](https://triki.kivdra.com/)
 
+[Try Triki Dial Lab](Docs/Lab.md) for per-app profiles, direct turns, live tray feedback and experimental actions.
+
 ![Mac wheel editor with example measurements](Docs/settings.png)
 
 ## Install

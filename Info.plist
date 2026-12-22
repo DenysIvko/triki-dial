@@ -12,4 +12,6 @@
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Connect to your Triki controller to read button presses and turns for your shortcut wheel.</string>
+<key>NSMicrophoneUsageDescription</key><string>Transcribe speech when you start Dictation with Triki.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Convert your voice into text on this Mac. Triki only uses offline recognition.</string>
 </dict></plist>

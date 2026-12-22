@@ -8,6 +8,10 @@ struct Tuning {
     var reverse = false
     var flipToCancel = true
     var impactThreshold = 0.9
+    var quickSingle = false
+    var direct = false
+    var alternate = false
+    var talk = false
     var quickImpact = false
     var quickDouble = false
 }
@@ -15,7 +19,8 @@ struct Tuning {
 enum Gesture: Equatable {
     case open
     case move(Int)
-    case select, cancel, doubleClick, strongClick
+    case select, cancel, singleClick, doubleClick, strongClick, talkStart, talkStop
+    case direct(Double, pressed: Bool)
 }
 
 // Keep the gesture recognizer independent of UI, Bluetooth and action execution.
@@ -46,8 +51,68 @@ struct Gestures {
     private var lastInteraction = 0.0
     private var pendingRate = 0.0
     private var turning = false
+    private var idleDistance = 0.0
+    private var lastSpin = -1.0
+    private var engaged = false
+    private var talking = false
+    private(set) var movedWhilePressed = false
+    var waitingForClick: Bool { lastClick != nil }
+
+    private mutating func resetSpin() {
+        pendingRate = 0
+        idleDistance = 0
+        engaged = false
+        movedWhilePressed = false
+    }
+
+    private mutating func spin(_ s: Sample, _ t: Tuning, _ impulse: Double) -> Double {
+        let v = s.gyro - bias
+        guard abs(gravity.z) > 0.42, impulse < 0.55 else {
+            pendingRate = 0
+            return 0
+        }
+        let z = simd_dot(v, simd_normalize(gravity))
+        guard abs(z) > 5, abs(z) > simd_length(v) * 0.56 else {
+            pendingRate = 0
+            return 0
+        }
+        let rate = t.reverse ? z : -z
+        defer { pendingRate = rate }
+        guard pendingRate * rate > 0 else {
+            turning = false
+            return 0
+        }
+        let degrees = (rate + (turning ? 0 : pendingRate)) / 52
+        turning = true
+        return degrees / max(1, t.step)
+    }
+
+    private mutating func directTurn(_ s: Sample, _ t: Tuning, _ impulse: Double, _ time: Double) -> Gesture? {
+        guard time >= disabledUntil, time >= turnAfter, !pressed || (t.alternate && held > 0.08) else {
+            return nil
+        }
+        if time - lastSpin > 0.22 {
+            idleDistance = 0
+            engaged = false
+            pendingRate = 0
+        }
+        let d = spin(s, t, impulse)
+        // Keep the first candidate sample until the second confirms direction.
+        if pendingRate != 0 { lastSpin = time }
+        guard d != 0 else { return nil }
+        if !engaged {
+            idleDistance += d
+            guard abs(idleDistance * t.step) >= (pressed ? 12 : 8) else { return nil }
+            engaged = true
+            lastClick = nil
+            if pressed { movedWhilePressed = true }
+            return .direct(idleDistance, pressed: pressed)
+        }
+        return .direct(d, pressed: pressed)
+    }
 
     mutating func begin(at now: Double) {
+        resetSpin()
         showing = true
         face = abs(gravity.z) > 0.5 ? gravity.z : 0
         flippedAt = nil
@@ -59,6 +124,8 @@ struct Gestures {
     }
 
     mutating func close(at now: Double) {
+        resetSpin()
+        talking = false
         showing = false
         lastClick = nil
         disabledUntil = now + 0.45
@@ -66,11 +133,16 @@ struct Gestures {
         if pressed { consumed = true }
     }
 
+    // Keep the 90 ms mechanical release guard, skip the longer post-action lockout.
+    mutating func armDial(at now: Double) {
+        disabledUntil = now
+    }
+
     mutating func feed(_ s: Sample, at time: Double, tuning t: Tuning) -> Gesture? {
         travel = 0
         let gap = lastTime.map { time - $0 } ?? 0
         if gap > 0.45 {
-            let wasOpen = showing
+            let wasOpen = showing || talking
             self = Gestures()
             lastTime = time
             disabledUntil = time + 0.5
@@ -88,6 +160,10 @@ struct Gestures {
             bias = bias * 0.975 + s.gyro * 0.025
         }
 
+        if !pressed && !s.down, let first = lastClick, time - first >= 0.36 {
+            lastClick = nil
+            if t.quickSingle { return .singleClick }
+        }
         // Two consecutive samples reject mechanical bounce. Include the sample
         // just before contact in the acceleration peak.
         defer { previousImpulse = impulse }
@@ -105,12 +181,24 @@ struct Gestures {
                 pressAt = candidateAt
                 consumed = false
                 lastInteraction = time
-                pendingRate = 0
+                resetSpin()
             } else {
+                let turned = movedWhilePressed
+                resetSpin()
                 lastImpact = impact
                 let duration = candidateAt - pressAt
                 held = 0
                 turnAfter = time + 0.09
+                if talking {
+                    talking = false
+                    lastClick = nil
+                    return .talkStop
+                }
+                if turned {
+                    consumed = false
+                    lastClick = nil
+                    return nil
+                }
                 guard !consumed else {
                     consumed = false
                     lastInteraction = time
@@ -132,11 +220,12 @@ struct Gestures {
                     close(at: time)
                     return .strongClick
                 }
-                if t.quickDouble, let first = lastClick, pressAt - first < 0.42 {
+                if t.quickDouble, let first = lastClick, pressAt - first < 0.36 {
                     close(at: time)
                     return .doubleClick
                 }
-                lastClick = time
+                if !t.quickDouble && !t.talk && t.quickSingle { return .singleClick }
+                if t.quickDouble || t.talk || t.quickSingle { lastClick = time }
                 return nil
             }
         } else {
@@ -145,7 +234,16 @@ struct Gestures {
 
         if pressed {
             held = time - pressAt
-            guard !consumed else { return nil }
+            guard !consumed, !talking else { return nil }
+            if !showing, t.talk, let first = lastClick, pressAt - first < 0.36, held >= 0.30 {
+                talking = true
+                lastClick = nil
+                return .talkStart
+            }
+            if !showing, lastClick == nil, held < t.hold || movedWhilePressed {
+                if let event = directTurn(s, t, impulse, time) { return event }
+                if movedWhilePressed { return nil }
+            }
             if !showing && held >= t.hold {
                 begin(at: time)
                 return .open
@@ -156,7 +254,7 @@ struct Gestures {
             }
             return nil
         }
-        guard showing else { return nil }
+        guard showing else { return t.direct ? directTurn(s, t, impulse, time) : nil }
         if time - lastInteraction > t.timeout {
             close(at: time)
             return .cancel
@@ -170,29 +268,14 @@ struct Gestures {
             return nil
         }
         flippedAt = nil
-        guard time > turnAfter, abs(gravity.z) > 0.42, impulse < 0.55 else {
+        guard time > turnAfter else {
             pendingRate = 0
             return nil
         }
-        let spin = s.gyro - bias
-        let z = simd_dot(spin, simd_normalize(gravity))
-        guard abs(z) > 5, abs(z) > simd_length(spin) * 0.56 else {
-            pendingRate = 0
-            return nil
-        }
-        // Require two consistent samples before counting a turn, so a single
-        // sharp jolt cannot move the selection. Clockwise is positive in the UI.
-        let rate = (t.reverse ? z : -z)
-        if pendingRate * rate <= 0 {
-            pendingRate = rate
-            turning = false
-            return nil
-        }
+        travel = spin(s, t, impulse)
+        guard travel != 0 else { return nil }
         lastInteraction = time
-        travel = (rate + (turning ? 0 : pendingRate)) / (52 * t.step)
         fraction += travel
-        pendingRate = rate
-        turning = true
         if abs(fraction) >= 0.68 {
             let steps = Int(fraction.rounded())
             fraction -= Double(steps)
