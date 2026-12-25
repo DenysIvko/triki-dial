@@ -57,10 +57,17 @@ jobs:
           $v = (Get-Content VERSION -Raw).Trim()
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DDialVersion=$v" Windows\installer.iss
       - name: Install, check gestures and UI, uninstall
+        env:
+          POSTHOG_PROJECT_KEY: ${{ secrets.POSTHOG_PROJECT_KEY }}
         run: |
           $folder = Join-Path $env:RUNNER_TEMP 'TrikiTest'
           $install = Start-Process dist\Triki-Dial-Windows-x64-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES',"/DIR=$folder" -PassThru -Wait
           if ($install.ExitCode) { throw "Setup failed $($install.ExitCode)" }
+          if ($env:POSTHOG_PROJECT_KEY -like "phc_*") {
+            $tokenFile = Join-Path $folder "posthog-project-token.txt"
+            if (!(Test-Path $tokenFile) -or ((Get-Content $tokenFile -Raw).Trim() -cne $env:POSTHOG_PROJECT_KEY)) { throw "Installed analytics configuration missing or mismatched" }
+            Write-Host "Installed analytics configuration verified"
+          }
           $check = Start-Process "$folder\TrikiDial.exe" -ArgumentList '--self-test' -PassThru -Wait
           if ($check.ExitCode) {
             if (Test-Path "$env:TEMP\triki-check.txt") { Get-Content "$env:TEMP\triki-check.txt" }
