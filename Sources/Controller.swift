@@ -48,6 +48,7 @@ final class Controller: ObservableObject {
         radio.onState = { [weak self] message, live in
             guard let self else { return }
             self.status = message
+            if self.connected != live { ProductAnalytics.shared.capture(live ? .connected : .disconnected) }
             self.connected = live
             self.lastActive = now
             self.measureFrom = now
@@ -175,6 +176,7 @@ final class Controller: ObservableObject {
         trace("gesture \(event)")
         switch event {
         case .open:
+            ProductAnalytics.shared.capture(.wheelOpened)
             targetPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
             state.index = 0
             state.actions = actions
@@ -201,13 +203,16 @@ final class Controller: ObservableObject {
             if action.kind == .key
                 && targetPID != NSWorkspace.shared.frontmostApplication?.processIdentifier
             {
+                ProductAnalytics.shared.capture(.actionResult, kind: action.kind, trigger: .wheel, result: .failed)
                 hud.toast("Active app changed. Try again.", icon: "exclamationmark.triangle")
                 return
             }
-            perform(action)
+            perform(action, trigger: .wheel)
         case .doubleClick, .strongClick:
             let id = event == .doubleClick ? prefs.doubleID : prefs.strongID
-            if let action = actions.first(where: { $0.id == id }) { perform(action) }
+            if let action = actions.first(where: { $0.id == id }) {
+                perform(action, trigger: event == .doubleClick ? .doubleClick : .strongClick)
+            }
         }
     }
 
@@ -230,9 +235,10 @@ final class Controller: ObservableObject {
         }
     }
 
-    private func perform(_ action: Action) {
+    private func perform(_ action: Action, trigger: ProductAnalytics.Trigger) {
         if action.kind == .volume {
             guard let output = Media.output() else {
+                ProductAnalytics.shared.capture(.actionResult, kind: action.kind, trigger: trigger, result: .failed)
                 dismiss()
                 hud.toast("This output has no software volume control", icon: "speaker.slash")
                 return
@@ -245,11 +251,13 @@ final class Controller: ObservableObject {
             input.begin(at: now)
             recent = "Volume · \(motion.level)%"
             hud.show(.volume(motion.level, position: motion.position))
+            ProductAnalytics.shared.capture(.actionResult, kind: action.kind, trigger: trigger, result: .accepted)
             return
         }
         hud.hide()
         recent = "Running \(action.name)"
         action.run { [weak self] error in
+            ProductAnalytics.shared.capture(.actionResult, kind: action.kind, trigger: trigger, result: error == nil ? .accepted : .failed)
             guard let self else { return }
             trace(error == nil ? "Action dispatched" : "Action failed")
             self.recent = error ?? action.name

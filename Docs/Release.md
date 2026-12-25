@@ -1,5 +1,7 @@
 Triki Dial connects a Żabka Triki to a Mac or Windows PC over Bluetooth LE. Hold for one second, release, turn and click.
 
+- Optional desktop product analytics: share anonymous app, controller and action-category statistics to help improve Triki Dial. Off by default; change the setting anytime. No paths, URLs, keystrokes or device identifiers are collected.
+
 - Volume now moves the pointer and ring immediately, even when the audio driver is busy. The app applies the latest requested level in the background and skips superseded writes.
 - The white dot in Volume follows the wheel's rotation speed and direction, including movement between audio steps. Turn counterclockwise to lower the volume to zero or clockwise to raise it to 100%.
 - A blue dial in the menu bar or system tray means Triki is sending motion data. A yellow triangle means it is unavailable. Open the icon's menu to see the status and reconnect.

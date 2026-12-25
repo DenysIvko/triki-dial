@@ -16,6 +16,8 @@ jobs:
       - run: node --test Tests/site.cjs
       - run: ./test.sh
       - run: ./package-mac.sh
+        env:
+          POSTHOG_PROJECT_KEY: ${{ secrets.POSTHOG_PROJECT_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: macOS-universal
@@ -31,6 +33,13 @@ jobs:
           dotnet-version: 10.0.x
       - name: Build self-contained executable
         run: dotnet publish Windows -c Release -r win-x64 --self-contained true -p:DebugType=None -o .build/portable
+      - name: Include optional product analytics configuration
+        env:
+          POSTHOG_PROJECT_KEY: ${{ secrets.POSTHOG_PROJECT_KEY }}
+        run: |
+          if ($env:POSTHOG_PROJECT_KEY -like "phc_*") {
+            Set-Content -Path .build/portable/posthog-project-token.txt -Value $env:POSTHOG_PROJECT_KEY -NoNewline
+          }
       - name: Include dependency notices
         run: |
           $notices = New-Item -ItemType Directory -Path .build/portable/Notices

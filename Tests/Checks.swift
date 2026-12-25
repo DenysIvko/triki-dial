@@ -9,6 +9,10 @@ struct Checks {
             precondition(condition(), why)
             count += 1
         }
+        let props = ProductAnalytics.properties(version: "test", kind: .web, trigger: .wheel, result: .accepted)
+        check(props["action_kind"] as? String == "website" && props["trigger"] as? String == "wheel", "analytics category only")
+        check(Set(props.keys) == Set(["product", "platform", "app_version", "$process_person_profile", "$geoip_disable", "$ip", "action_kind", "trigger", "result"]), "analytics allowlist")
+        check(props["$process_person_profile"] as? Bool == false && props["$geoip_disable"] as? Bool == true, "anonymous analytics")
         for icon in ["Ready", "Attention"] {
             let sizes = NSImage(contentsOfFile: "Tray/\(icon).ico")?.representations.map(\.pixelsWide) ?? []
             check(sizes.contains(18) && sizes.contains(36), "\(icon) menu bar icon at 1x and 2x")

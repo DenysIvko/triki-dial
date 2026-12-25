@@ -29,6 +29,9 @@ internal sealed class Config
     public double Threshold { get; set; } = .9;
     public int Sleep { get; set; } = 15;
     public bool Daily { get; set; } = true;
+    public bool ProductAnalyticsEnabled { get; set; }
+    public bool ProductAnalyticsPrompted { get; set; }
+    public string? ProductAnalyticsID { get; set; }
     public DateTime LastCheck { get; set; }
     public bool FirstRun { get; set; } = true;
     public List<Entry> Items { get; set; } = [
