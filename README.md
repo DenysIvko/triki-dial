@@ -40,6 +40,8 @@ Rest releases Bluetooth after 15 idle minutes by default. The controller can kee
 
 The app stores settings and the remembered device locally. It checks the public GitHub Releases API for a new stable version once a day. Disable that in App settings to check manually. Update checks send no sensor data or shortcuts. Download the new release, quit the running copy, and replace the Mac app or rerun Windows Setup. Settings stay in place. No update is installed silently.
 
+The optional **Share anonymous usage analytics** setting in the App / Device and app tab is off by default. When you enable it, Triki Dial sends only coarse product events to PostHog EU: app openings, settings openings, controller connection transitions, wheel openings and action category/dispatch result. A randomly generated local installation ID, platform and app version help measure repeat usage. No controller address, motion samples, file paths, URLs, shortcut names, keystrokes, volume levels or error text are uploaded. Turning the setting off stops future collection; there is no offline backlog or session recording. PostHog receives the connection IP at the network layer, but the client disables GeoIP and person-profile processing. [Product analytics details](Docs/Analytics.md).
+
 ## Development
 
 - Mac with Xcode and Swift - run `./test.sh`, `./build.sh install` and `open "$HOME/Applications/Triki Dial.app"`. Quit before rebuilding. `./package-mac.sh` builds an Intel and Apple silicon DMG. `./render.sh` renders examples. `./launch-test.sh` opens Calculator and closes it if the test started it.

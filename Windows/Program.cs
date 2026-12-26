@@ -25,6 +25,9 @@ internal static class Program
 internal sealed class Dashboard : Form
 {
     readonly Config cfg;
+    readonly ProductAnalytics analytics;
+    bool wasConnected;
+    CheckBox? analyticsToggle;
     readonly NotifyIcon tray;
     readonly Icon ready = new(typeof(Dashboard), "Ready.ico"), attention = new(typeof(Dashboard), "Attention.ico");
     readonly ToolStripMenuItem connection = new("Starting Bluetooth") { Enabled = false };
@@ -48,6 +51,7 @@ internal sealed class Dashboard : Form
     public Dashboard(Config config, bool startup)
     {
         cfg = config;
+        analytics = new ProductAnalytics(cfg);
         Text = "Triki Dial"; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font = new Font("Segoe UI", 10); StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi; ClientSize = new Size(570, 635); BackColor = Overlay.Ink; ForeColor = Color.White; FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -118,6 +122,12 @@ internal sealed class Dashboard : Form
         if (cfg.FirstRun) { Config.Login = true; cfg.FirstRun = false; cfg.Save(); }
         app.Controls.Add(Toggle("Open at login", Config.Login, x => Config.Login = x));
         app.Controls.Add(Toggle("Check GitHub daily for updates", cfg.Daily, x => cfg.Daily = x));
+        if (analytics.Configured)
+        {
+            analyticsToggle = Toggle("Share anonymous usage analytics", cfg.ProductAnalyticsEnabled, analytics.SetEnabled);
+            app.Controls.Add(analyticsToggle);
+            app.Controls.Add(Caption("Optional: app version, connection and action categories only.\nNo names, paths, URLs or keystrokes."));
+        }
         app.Controls.Add(Row(Button("Check for updates", () => CheckUpdate(false)), Caption($"Version {version.ToString(3)}")));
         app.Controls.Add(Row(Caption("Rest after idle minutes (0 = never)"), Number(0, 60, cfg.Sleep, x => cfg.Sleep = (int)x, 5)));
         radio = new Radio(this, cfg, ConnectionChanged, SampleReceived);
@@ -133,15 +143,20 @@ internal sealed class Dashboard : Form
         menu.Items.Add("Quit", null, (_, _) => Quit());
         tray = new() { Icon = attention, Text = "Triki Dial · Starting Bluetooth", ContextMenuStrip = menu, Visible = true };
         tray.DoubleClick += (_, _) => ShowEditor();
-        Shown += (_, _) => { if (startup) Hide(); radio.Start(); timer.Start(); };
+        Shown += (_, _) => { analytics.Capture(ProductAnalytics.Event.AppOpened); if (startup) Hide(); else { analytics.Capture(ProductAnalytics.Event.SettingsOpened); OfferAnalytics(); } radio.Start(); timer.Start(); };
         timer.Tick += (_, _) => { radio.Tick(); if (cfg.Daily && DateTime.UtcNow - cfg.LastCheck > TimeSpan.FromDays(1)) CheckUpdate(true); };
         FormClosing += (_, e) => { if (!quit && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
         SystemEvents.SessionSwitch += Session;
-        FormClosed += (_, _) => { SystemEvents.SessionSwitch -= Session; timer.Stop(); radio.Dispose(); tray.Dispose(); ready.Dispose(); attention.Dispose(); overlay.Dispose(); };
+        FormClosed += (_, _) => { SystemEvents.SessionSwitch -= Session; timer.Stop(); radio.Dispose(); tray.Dispose(); ready.Dispose(); attention.Dispose(); overlay.Dispose(); analytics.Dispose(); };
     }
 
     void ConnectionChanged(string message)
     {
+        if (wasConnected != radio.Live)
+        {
+            wasConnected = radio.Live;
+            analytics.Capture(wasConnected ? ProductAnalytics.Event.ControllerConnected : ProductAnalytics.Event.ControllerDisconnected);
+        }
         status.Text = connection.Text = message;
         tray.Icon = radio.Live ? ready : attention;
         tray.Text = "Triki Dial · " + (radio.Paused ? message + " · Right-click to reconnect" : message);
@@ -153,7 +168,13 @@ internal sealed class Dashboard : Form
         if (e.Reason == SessionSwitchReason.SessionLock) { locked = true; resume = !radio.Paused; radio.Stop(); }
         if (e.Reason == SessionSwitchReason.SessionUnlock) { locked = false; if (resume) radio.Start(); }
     }
-    void ShowEditor() { Show(); WindowState = FormWindowState.Normal; Activate(); }
+    void ShowEditor() { analytics.Capture(ProductAnalytics.Event.SettingsOpened); Show(); WindowState = FormWindowState.Normal; Activate(); OfferAnalytics(); }
+    void OfferAnalytics()
+    {
+        if (!analytics.Configured || cfg.ProductAnalyticsPrompted) return;
+        cfg.ProductAnalyticsPrompted = true; cfg.Save();
+        if (MessageBox.Show(this, "Share optional anonymous usage statistics (app version, connection and action categories) with PostHog EU? No paths, URLs, keystrokes or device data. Change this in Device and app settings.", "Help improve Triki Dial?", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes && analyticsToggle != null) analyticsToggle.Checked = true;
+    }
     void Quit() { quit = true; Close(); }
     static ComboBox Dropdown() => new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
     internal static Button Button(string title, Action click)
@@ -241,17 +262,18 @@ internal sealed class Dashboard : Form
             switch (command)
             {
                 case Command.Open:
+                    analytics.Capture(ProductAnalytics.Event.WheelOpened);
                     original = Actions.GetForegroundWindow(); selected = 0; overlay.Draw(cfg.Items, selected); break;
                 case Command.Move:
                     int n = cfg.Items.Count; selected = ((selected + motion.Steps) % n + n) % n;
                     overlay.Draw(cfg.Items, selected); break;
                 case Command.Close: Dismiss(); break;
                 case Command.Select:
-                    if (volume != null) Dismiss(); else Run(cfg.Items[selected]); break;
+                    if (volume != null) Dismiss(); else Run(cfg.Items[selected], ProductAnalytics.Trigger.Wheel); break;
                 case Command.Double:
                 case Command.Strong:
                     original = Actions.GetForegroundWindow();
-                    if (cfg.Items.Find(x => x.Id == (command == Command.Double ? cfg.Double : cfg.Strong)) is Entry item) Run(item);
+                    if (cfg.Items.Find(x => x.Id == (command == Command.Double ? cfg.Double : cfg.Strong)) is Entry item) Run(item, command == Command.Double ? ProductAnalytics.Trigger.DoubleClick : ProductAnalytics.Trigger.StrongClick);
                     break;
             }
             if (volume == null && motion.Active && motion.Travel != 0)
@@ -276,7 +298,12 @@ internal sealed class Dashboard : Form
             }
         });
     }
-    void Run(Entry item)
+    void Run(Entry item, ProductAnalytics.Trigger trigger)
+    {
+        try { var accepted = RunAction(item); analytics.Capture(ProductAnalytics.Event.ActionResult, item.Kind, trigger, accepted ? ProductAnalytics.Result.Accepted : ProductAnalytics.Result.Failed); }
+        catch { analytics.Capture(ProductAnalytics.Event.ActionResult, item.Kind, trigger, ProductAnalytics.Result.Failed); throw; }
+    }
+    bool RunAction(Entry item)
     {
         if (item.Kind == Kind.Volume)
         {
@@ -286,14 +313,15 @@ internal sealed class Dashboard : Form
             motion.Start(Radio.Time);
             overlay.Draw(cfg.Items, 0, volume.Level);
             overlay.UpdatePointer(volume.Position, volume.Level);
-            return;
+            return true;
         }
         Dismiss();
         if (item.Kind == Kind.Keystroke && (original != Actions.GetForegroundWindow() || original == Handle))
         {
-            overlay.Draw(cfg.Items, 0, message: "Switch to the target app and try again"); return;
+            overlay.Draw(cfg.Items, 0, message: "Switch to the target app and try again");
+            return false;
         }
-        Actions.Run(item); overlay.Draw(cfg.Items, 0, message: item.Name);
+        Actions.Run(item); overlay.Draw(cfg.Items, 0, message: item.Name); return true;
     }
     async void CheckUpdate(bool silent)
     {

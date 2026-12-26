@@ -450,6 +450,7 @@ struct AppPanel: View {
     @ObservedObject var model: Controller
     @ObservedObject var options: AppOptions
     @AppStorage("dailyChecks") private var dailyChecks = true
+    @AppStorage("productAnalyticsEnabled") private var productAnalytics = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
@@ -472,6 +473,13 @@ struct AppPanel: View {
                 Button(options.loginNote) { SMAppService.openSystemSettingsLoginItems() }
             }
             Toggle("Check GitHub daily for updates", isOn: $dailyChecks)
+            if ProductAnalytics.shared.configured {
+                Toggle("Share anonymous usage analytics", isOn: Binding(get: { productAnalytics }, set: {
+                    ProductAnalytics.shared.setEnabled($0)
+                }))
+                Text("Optional: app version, connection and action categories only. No names, paths, URLs or keystrokes.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Button("Check for updates") { options.check() }
             Link(
                 "Releases and installation guide",

@@ -16,6 +16,8 @@ jobs:
       - run: node --test Tests/site.cjs
       - run: ./test.sh
       - run: ./package-mac.sh
+        env:
+          POSTHOG_PROJECT_KEY: ${{ secrets.POSTHOG_PROJECT_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: macOS-universal
@@ -31,6 +33,13 @@ jobs:
           dotnet-version: 10.0.x
       - name: Build self-contained executable
         run: dotnet publish Windows -c Release -r win-x64 --self-contained true -p:DebugType=None -o .build/portable
+      - name: Include optional product analytics configuration
+        env:
+          POSTHOG_PROJECT_KEY: ${{ secrets.POSTHOG_PROJECT_KEY }}
+        run: |
+          if ($env:POSTHOG_PROJECT_KEY -like "phc_*") {
+            Set-Content -Path .build/portable/posthog-project-token.txt -Value $env:POSTHOG_PROJECT_KEY -NoNewline
+          }
       - name: Include dependency notices
         run: |
           $notices = New-Item -ItemType Directory -Path .build/portable/Notices
@@ -48,10 +57,17 @@ jobs:
           $v = (Get-Content VERSION -Raw).Trim()
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DDialVersion=$v" Windows\installer.iss
       - name: Install, check gestures and UI, uninstall
+        env:
+          POSTHOG_PROJECT_KEY: ${{ secrets.POSTHOG_PROJECT_KEY }}
         run: |
           $folder = Join-Path $env:RUNNER_TEMP 'TrikiTest'
           $install = Start-Process dist\Triki-Dial-Windows-x64-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES',"/DIR=$folder" -PassThru -Wait
           if ($install.ExitCode) { throw "Setup failed $($install.ExitCode)" }
+          if ($env:POSTHOG_PROJECT_KEY -like "phc_*") {
+            $tokenFile = Join-Path $folder "posthog-project-token.txt"
+            if (!(Test-Path $tokenFile) -or ((Get-Content $tokenFile -Raw).Trim() -cne $env:POSTHOG_PROJECT_KEY)) { throw "Installed analytics configuration missing or mismatched" }
+            Write-Host "Installed analytics configuration verified"
+          }
           $check = Start-Process "$folder\TrikiDial.exe" -ArgumentList '--self-test' -PassThru -Wait
           if ($check.ExitCode) {
             if (Test-Path "$env:TEMP\triki-check.txt") { Get-Content "$env:TEMP\triki-check.txt" }

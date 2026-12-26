@@ -6,6 +6,8 @@ internal static class Checks
 {
     internal static int Run()
     {
+        var props = ProductAnalytics.Properties("test", Kind.Website, ProductAnalytics.Trigger.Wheel, ProductAnalytics.Result.Accepted);
+        if (props.Count != 9 || !props["action_kind"].Equals("website") || !props["$process_person_profile"].Equals(false) || !props["$geoip_disable"].Equals(true)) return 35;
         using var view = new Overlay();
         using var editor = new Editor(new Entry("Volume", Kind.Volume));
         var cfg = new Config { FirstRun = false, Daily = false };

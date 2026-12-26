@@ -5,6 +5,11 @@ export MACOSX_DEPLOYMENT_TARGET=14.0
 app=".build/Triki Dial.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Tray/*.ico "$app/Contents/Resources/"
+if [[ ${POSTHOG_PROJECT_KEY:-} == phc_* ]]; then
+    printf "%s" "$POSTHOG_PROJECT_KEY" > "$app/Contents/Resources/posthog-project-token.txt"
+else
+    rm -f "$app/Contents/Resources/posthog-project-token.txt"
+fi
 if [[ ! -e "$app/Contents/Resources/Triki.icns" || Tools/Icon.swift -nt "$app/Contents/Resources/Triki.icns" ]]; then
     swift Tools/Icon.swift
     iconutil -c icns .build/Triki.iconset -o "$app/Contents/Resources/Triki.icns"

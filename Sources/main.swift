@@ -38,6 +38,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         model.statusChanged = { [weak self] in self?.updateStatus() }
         updateStatus()
+        ProductAnalytics.shared.capture(.appOpened)
         model.options.start()
         model.start()
         if !UserDefaults.standard.bool(forKey: "welcomed") || CommandLine.arguments.contains("--settings") {
@@ -73,6 +74,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func settings() {
+        ProductAnalytics.shared.capture(.settingsOpened)
         if window == nil {
             let w = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 850, height: 606),
@@ -87,6 +89,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        if let window { ProductAnalytics.shared.offerConsent(in: window) }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
