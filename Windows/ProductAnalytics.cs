@@ -6,7 +6,7 @@ namespace Triki;
 
 internal sealed class ProductAnalytics(Config config) : IDisposable
 {
-    internal enum Event { AppOpened, SettingsOpened, ControllerConnected, ControllerDisconnected, WheelOpened, ActionResult }
+    internal enum Event { AppOpened, FirstOpen, SettingsOpened, ControllerConnected, ControllerDisconnected, WheelOpened, ActionResult }
     internal enum Trigger { Wheel, DoubleClick, StrongClick }
     internal enum Result { Accepted, Failed }
     readonly string token = ReadToken();
@@ -14,6 +14,9 @@ internal sealed class ProductAnalytics(Config config) : IDisposable
     readonly SemaphoreSlim slots = new(8);
     CancellationTokenSource cancellation = new();
     public bool Configured => token.StartsWith("phc_", StringComparison.Ordinal);
+    public bool NeedsConsent => Configured && !config.ProductAnalyticsPrompted;
+    public bool Enabled => CanCapture(Configured, config.ProductAnalyticsPrompted, config.ProductAnalyticsEnabled);
+    internal static bool CanCapture(bool configured, bool prompted, bool enabled) => configured && prompted && enabled;
 
     static string ReadToken()
     {
@@ -23,7 +26,7 @@ internal sealed class ProductAnalytics(Config config) : IDisposable
 
     public void SetEnabled(bool enabled)
     {
-        bool wasEnabled = config.ProductAnalyticsEnabled;
+        bool wasEnabled = Enabled;
         config.ProductAnalyticsPrompted = true;
         config.ProductAnalyticsEnabled = enabled && Configured;
         config.Save();
@@ -32,7 +35,7 @@ internal sealed class ProductAnalytics(Config config) : IDisposable
     }
 
     static string EventName(Event e) => e switch {
-        Event.AppOpened => "app_opened", Event.SettingsOpened => "settings_opened",
+        Event.AppOpened => "app_opened", Event.FirstOpen => "first_open", Event.SettingsOpened => "settings_opened",
         Event.ControllerConnected => "controller_connected", Event.ControllerDisconnected => "controller_disconnected",
         Event.WheelOpened => "wheel_opened", Event.ActionResult => "action_result", _ => throw new ArgumentOutOfRangeException(nameof(e))
     };
@@ -57,10 +60,11 @@ internal sealed class ProductAnalytics(Config config) : IDisposable
 
     public void Capture(Event e, Kind? kind = null, Trigger? trigger = null, Result? result = null)
     {
-        if (!Configured || !config.ProductAnalyticsEnabled || !slots.Wait(0)) return;
+        if (!Enabled || !slots.Wait(0)) return;
         try
         {
-            if (!Guid.TryParse(config.ProductAnalyticsID, out _))
+            bool newInstallation = !Guid.TryParse(config.ProductAnalyticsID, out _);
+            if (newInstallation)
             {
                 config.ProductAnalyticsID = Guid.NewGuid().ToString();
                 config.Save();
@@ -68,6 +72,7 @@ internal sealed class ProductAnalytics(Config config) : IDisposable
             var version = Assembly.GetExecutingAssembly().GetName().Version!.ToString(3);
             var body = JsonSerializer.Serialize(new { api_key = token, distinct_id = config.ProductAnalyticsID, @event = "triki_" + EventName(e), properties = Properties(version, kind, trigger, result) });
             _ = Send(body, cancellation.Token);
+            if (newInstallation && e != Event.FirstOpen) Capture(Event.FirstOpen);
         }
         catch { slots.Release(); } // Analytics must never interrupt control of the dial.
     }

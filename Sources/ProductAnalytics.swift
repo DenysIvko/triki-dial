@@ -3,7 +3,7 @@ import Foundation
 
 // Fixed, coarse product events only. No action names, targets, sensor data or personal profiles.
 final class ProductAnalytics {
-    enum Event: String { case appOpened = "app_opened", settingsOpened = "settings_opened", connected = "controller_connected", disconnected = "controller_disconnected", wheelOpened = "wheel_opened", actionResult = "action_result" }
+    enum Event: String { case appOpened = "app_opened", firstOpen = "first_open", settingsOpened = "settings_opened", connected = "controller_connected", disconnected = "controller_disconnected", wheelOpened = "wheel_opened", actionResult = "action_result" }
     enum Trigger: String { case wheel, doubleClick = "double_click", strongClick = "strong_click" }
     enum Result: String { case accepted, failed }
     static let shared = ProductAnalytics()
@@ -17,19 +17,27 @@ final class ProductAnalytics {
         return URLSession(configuration: config)
     }()
     private var tasks: [UUID: URLSessionDataTask] = [:]
+    private var offeringConsent = false
     var configured: Bool { key.hasPrefix("phc_") }
-    var enabled: Bool { configured && defaults.bool(forKey: "productAnalyticsEnabled") }
+    var enabled: Bool { Self.canCapture(configured: configured, prompted: defaults.bool(forKey: "productAnalyticsPrompted"), enabled: defaults.bool(forKey: "productAnalyticsEnabled")) }
+    var needsConsent: Bool { configured && !defaults.bool(forKey: "productAnalyticsPrompted") }
+
+    static func canCapture(configured: Bool, prompted: Bool, enabled: Bool) -> Bool {
+        configured && prompted && enabled
+    }
 
     func offerConsent(in window: NSWindow) {
-        guard configured, !defaults.bool(forKey: "productAnalyticsPrompted") else { return }
-        defaults.set(true, forKey: "productAnalyticsPrompted")
+        guard needsConsent, !offeringConsent else { return }
+        offeringConsent = true
         let prompt = NSAlert()
         prompt.messageText = "Help improve Triki Dial?"
-        prompt.informativeText = "Share optional anonymous usage statistics (app version, connection and action categories) with PostHog EU. No paths, URLs, keystrokes or device data. You can change this in App settings."
-        prompt.addButton(withTitle: "Not now")
-        prompt.addButton(withTitle: "Share statistics")
+        prompt.informativeText = "Help us understand how Triki is used. If you choose Share statistics, app activity, version, OS and a random installation ID are sent to PostHog EU. No paths, URLs, keystrokes or controller addresses. This is optional; Triki works without it, and you can turn it off anytime in App settings."
+        let share = prompt.addButton(withTitle: "Share statistics")
+        share.keyEquivalent = "" // Consent must be an explicit action, not an accidental Return.
+        prompt.addButton(withTitle: "Don’t share").keyEquivalent = "\u{1b}"
         prompt.beginSheetModal(for: window) { response in
-            if response == .alertSecondButtonReturn { self.setEnabled(true) }
+            self.offeringConsent = false
+            self.setEnabled(response == .alertFirstButtonReturn)
         }
     }
 
@@ -60,7 +68,8 @@ final class ProductAnalytics {
 
     func capture(_ event: Event, kind: Kind? = nil, trigger: Trigger? = nil, result: Result? = nil) {
         guard enabled, tasks.count < 8 else { return }
-        let id = defaults.string(forKey: "productAnalyticsID").flatMap(UUID.init(uuidString:))?.uuidString ?? UUID().uuidString
+        let existingID = defaults.string(forKey: "productAnalyticsID").flatMap(UUID.init(uuidString:))?.uuidString
+        let id = existingID ?? UUID().uuidString
         defaults.set(id, forKey: "productAnalyticsID")
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
         let payload: [String: Any] = ["api_key": key, "distinct_id": id, "event": "triki_" + event.rawValue,
@@ -76,5 +85,6 @@ final class ProductAnalytics {
         }
         tasks[requestID] = task
         task.resume()
+        if existingID == nil && event != .firstOpen { capture(.firstOpen) }
     }
 }

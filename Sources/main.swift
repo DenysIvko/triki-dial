@@ -41,7 +41,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ProductAnalytics.shared.capture(.appOpened)
         model.options.start()
         model.start()
-        if !UserDefaults.standard.bool(forKey: "welcomed") || CommandLine.arguments.contains("--settings") {
+        if !UserDefaults.standard.bool(forKey: "welcomed") || ProductAnalytics.shared.needsConsent || CommandLine.arguments.contains("--settings") {
             settings()
             UserDefaults.standard.set(true, forKey: "welcomed")
         }
