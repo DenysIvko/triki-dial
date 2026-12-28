@@ -39,7 +39,7 @@ internal sealed class Dashboard : Form
     readonly Label reading = new() { AutoSize = true };
     readonly ComboBox quick = Dropdown(), strong = Dropdown();
     readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
-    bool editing, updating, quit, locked, resume;
+    bool editing, updating, quit, locked, resume, offeringAnalytics;
     VolumeMotion? volume;
     readonly VolumeWriter volumeWriter = new();
     string outputId = "";
@@ -124,7 +124,7 @@ internal sealed class Dashboard : Form
         app.Controls.Add(Toggle("Check GitHub daily for updates", cfg.Daily, x => cfg.Daily = x));
         if (analytics.Configured)
         {
-            analyticsToggle = Toggle("Share anonymous usage analytics", cfg.ProductAnalyticsEnabled, analytics.SetEnabled);
+            analyticsToggle = Toggle("Share anonymous usage analytics", analytics.Enabled, analytics.SetEnabled);
             app.Controls.Add(analyticsToggle);
             app.Controls.Add(Caption("Optional: app version, connection and action categories only.\nNo names, paths, URLs or keystrokes."));
         }
@@ -143,7 +143,7 @@ internal sealed class Dashboard : Form
         menu.Items.Add("Quit", null, (_, _) => Quit());
         tray = new() { Icon = attention, Text = "Triki Dial · Starting Bluetooth", ContextMenuStrip = menu, Visible = true };
         tray.DoubleClick += (_, _) => ShowEditor();
-        Shown += (_, _) => { analytics.Capture(ProductAnalytics.Event.AppOpened); if (startup) Hide(); else { analytics.Capture(ProductAnalytics.Event.SettingsOpened); OfferAnalytics(); } radio.Start(); timer.Start(); };
+        Shown += (_, _) => { analytics.Capture(ProductAnalytics.Event.AppOpened); if (startup && !analytics.NeedsConsent) Hide(); else { analytics.Capture(ProductAnalytics.Event.SettingsOpened); OfferAnalytics(); if (startup) Hide(); } radio.Start(); timer.Start(); };
         timer.Tick += (_, _) => { radio.Tick(); if (cfg.Daily && DateTime.UtcNow - cfg.LastCheck > TimeSpan.FromDays(1)) CheckUpdate(true); };
         FormClosing += (_, e) => { if (!quit && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
         SystemEvents.SessionSwitch += Session;
@@ -171,9 +171,12 @@ internal sealed class Dashboard : Form
     void ShowEditor() { analytics.Capture(ProductAnalytics.Event.SettingsOpened); Show(); WindowState = FormWindowState.Normal; Activate(); OfferAnalytics(); }
     void OfferAnalytics()
     {
-        if (!analytics.Configured || cfg.ProductAnalyticsPrompted) return;
-        cfg.ProductAnalyticsPrompted = true; cfg.Save();
-        if (MessageBox.Show(this, "Share optional anonymous usage statistics (app version, connection and action categories) with PostHog EU? No paths, URLs, keystrokes or device data. Change this in Device and app settings.", "Help improve Triki Dial?", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes && analyticsToggle != null) analyticsToggle.Checked = true;
+        if (!analytics.NeedsConsent || offeringAnalytics) return;
+        offeringAnalytics = true;
+        bool share = MessageBox.Show(this, "Help us understand how Triki is used. If you choose Yes, app activity, version, OS and a random installation ID are sent to PostHog EU. No paths, URLs, keystrokes or controller addresses. This is optional; Triki works without it and you can turn it off anytime in Device and app settings.", "Share usage statistics?", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        offeringAnalytics = false;
+        if (analyticsToggle != null && analyticsToggle.Checked != share) analyticsToggle.Checked = share;
+        else analytics.SetEnabled(share);
     }
     void Quit() { quit = true; Close(); }
     static ComboBox Dropdown() => new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };

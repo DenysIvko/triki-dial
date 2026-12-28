@@ -6,6 +6,10 @@ internal static class Checks
 {
     internal static int Run()
     {
+        foreach (bool configured in new[] { false, true })
+            foreach (bool prompted in new[] { false, true })
+                foreach (bool enabled in new[] { false, true })
+                    if (ProductAnalytics.CanCapture(configured, prompted, enabled) != (configured && prompted && enabled)) return 36;
         var props = ProductAnalytics.Properties("test", Kind.Website, ProductAnalytics.Trigger.Wheel, ProductAnalytics.Result.Accepted);
         if (props.Count != 9 || !props["action_kind"].Equals("website") || !props["$process_person_profile"].Equals(false) || !props["$geoip_disable"].Equals(true)) return 35;
         using var view = new Overlay();

@@ -9,6 +9,13 @@ struct Checks {
             precondition(condition(), why)
             count += 1
         }
+        for configured in [false, true] {
+            for prompted in [false, true] {
+                for enabled in [false, true] {
+                    check(ProductAnalytics.canCapture(configured: configured, prompted: prompted, enabled: enabled) == (configured && prompted && enabled), "analytics requires explicit consent")
+                }
+            }
+        }
         let props = ProductAnalytics.properties(version: "test", kind: .web, trigger: .wheel, result: .accepted)
         check(props["action_kind"] as? String == "website" && props["trigger"] as? String == "wheel", "analytics category only")
         check(Set(props.keys) == Set(["product", "platform", "app_version", "$process_person_profile", "$geoip_disable", "$ip", "action_kind", "trigger", "result"]), "analytics allowlist")

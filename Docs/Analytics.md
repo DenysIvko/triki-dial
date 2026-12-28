@@ -1,11 +1,12 @@
 # Triki Dial product analytics
 
-The desktop product uses the PostHog EU event capture API. The website's existing opt-in GA4 remains separate. Analytics is off by default. The first settings-window visit offers an optional consent prompt; the choice can be changed under App (macOS) or Device and app (Windows). Builds with no project token have no analytics control and send nothing.
+The desktop product uses the PostHog EU event capture API. The website's existing opt-in GA4 remains separate. On first launch the app offers an explicit, optional choice to share usage statistics. Until the user actively agrees, analytics is off. Existing choices are preserved on update; the choice can be changed under App (macOS) or Device and app (Windows). Builds with no project token have no analytics control and send nothing.
 
 All accepted events have a randomly generated installation UUID, platform, version, `product=triki_dial` and an event name prefixed with `triki_`:
 
 | Event | Meaning |
 | --- | --- |
+| `triki_first_open` | First observed opt-in launch for a new local analytics installation ID (best-effort, not a confirmed installer run) |
 | `triki_app_opened` | App launched or collection enabled |
 | `triki_settings_opened` | Settings window requested |
 | `triki_controller_connected` | First live data following a disconnected state |
@@ -20,3 +21,5 @@ No device/Bluetooth address, firmware identifier, motion or sensor data, action 
 Use the existing personal EU PostHog project (for example the Agent Sessions project) and reuse its public **ingestion project token**, not an API/management or secret key. Keep Triki isolated by the prefix and `product=triki_dial`. Existing Agent Sessions event names are unchanged. GitHub Actions uses repository secret `POSTHOG_PROJECT_KEY`, supplied only to packaging steps. Locally, set that environment variable to a public project token before running `./build.sh`; for Windows a file named `posthog-project-token.txt` next to the executable contains the token. Never write sensitive management credentials into packaged builds.
 
 Recommended dashboard filter: `product = triki_dial`; track daily/weekly unique installation IDs across wheel opens and action results (engagement), app-opened vs controller-connected funnel (onboarding), actions by kind/trigger (feature usage), accepted vs failed per action kind (dispatch reliability), and OS/version breakdown. Idle Bluetooth disconnects are not necessarily failures. A launch is not a confirmed installation. The installed base includes only people who opt in.
+
+GitHub release asset download counts are separate, non-unique downloads, not installs. The first-open event and unique opted-in installation IDs report observed app use only.
