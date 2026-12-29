@@ -20,7 +20,7 @@
   <meta property="og:site_name" content="Triki Dial">
   <meta property="og:url" content="https://triki.kivdra.com/">
   <meta property="og:title" content="Triki Dial - Triki z Żabki na komputerze">
-  <meta property="og:description" content="Steruj muzyką i aplikacjami za pomocą kapsla Triki. Wypróbuj demo i pobierz bezpłatną aplikację na macOS lub Windows.">
+  <meta property="og:description" content="Steruj muzyką i aplikacjami za pomocą kapsla Triki. Wypróbuj koło skrótów i pobierz bezpłatną aplikację na macOS lub Windows.">
   <meta property="og:image" content="https://triki.kivdra.com/share.jpg">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
@@ -97,10 +97,10 @@
     </section>
     <section id="demo" class="wrap">
       <div class="try">
-        <p class="eyebrow">INTERAKTYWNE DEMO</p>
+        <p class="eyebrow">KOŁO SKRÓTÓW W PRZEGLĄDARCE</p>
         <h2>Przytrzymaj.<br>Obróć. <em>Kliknij.</em></h2>
-        <p class="lead">Przytrzymaj przycisk przez sekundę, aby otworzyć koło skrótów. Puść, obróć kapsel i kliknij wybraną akcję.</p>
-        <p>Kliknij „Głośność” na środku koła. Przeciągnij pierścień w prawo, żeby podgłośnić, lub w lewo, żeby ściszyć do zera. Demo nie zmienia głośności komputera.</p>
+        <p class="lead">Na kontrolerze przytrzymaj przycisk przez sekundę, aby otworzyć koło skrótów. Puść, obróć kapsel i kliknij wybraną akcję.</p>
+        <p>Na stronie wybierz ikonę i kliknij środek koła, aby zatwierdzić wybór. W trybie „Głośność” przeciągnij pierścień w prawo lub w lewo. Koło na stronie nie steruje komputerem.</p>
       </div>
       <div class="demo">
         <div class="dial" tabindex="0" role="group" aria-label="Koło skrótów. Użyj strzałek w lewo i w prawo, a następnie naciśnij Enter.">
@@ -133,7 +133,7 @@
       <details><summary>Jak zamknąć koło lub ponownie połączyć Triki?</summary><p>Przytrzymaj przycisk przez sekundę, aby zamknąć koło. Po 15 minutach bezczynności aplikacja domyślnie rozłącza się z kontrolerem, żeby oszczędzać baterię. Żółty trójkąt oznacza brak połączenia. Naciśnij środek kapsla lub wybierz „Connect” albo „Reconnect” w menu aplikacji. Niebieska tarcza oznacza, że kontroler przesyła dane.</p></details>
       <details><summary>Gdzie są przechowywane moje dane?</summary><p>Dane z kontrolera, gesty i skróty pozostają na komputerze. Aplikacja raz dziennie sprawdza w serwisie GitHub, czy jest dostępna nowa wersja. Możesz to wyłączyć w ustawieniach.</p></details>
       <details><summary>Jak działa opcjonalna analityka aplikacji?</summary><p>W wydaniach z analityką możesz dobrowolnie włączyć opcję „Share anonymous usage analytics” w ustawieniach aplikacji. Wysyłamy do PostHog w UE wyłącznie losowy identyfikator instalacji, platformę, wersję, zdarzenia połączenia i ogólne kategorie użycia oraz wynik akcji. Nie wysyłamy adresu Bluetooth, danych ruchu, nazw skrótów, ścieżek, adresów stron, wciskanych klawiszy ani poziomu głośności. Opcja jest domyślnie wyłączona i możesz ją wyłączyć w każdej chwili. Dostawca infrastruktury widzi adres IP połączenia; aplikacja wyłącza wzbogacanie danych geolokalizacją. <a href="https://posthog.com/privacy">Polityka prywatności PostHog</a>.</p></details>
-      <details id="privacy"><summary>Jak działa analityka strony?</summary><p>Za Twoją zgodą autor strony, <a href="https://kivdra.com/about/">Denys Ivko</a>, korzysta z Google Analytics 4. Google otrzymuje informacje o odwiedzinach, źródle ruchu, przeglądarce, użyciu demo oraz kliknięciach w linki do pobrania. Pliki cookie pozwalają rozpoznać kolejne wizyty. Nie włączamy personalizacji reklam. Ta analityka nie obejmuje aplikacji na komputerze.</p><p>Decyzję zapisujemy w przeglądarce na 180 dni. W każdej chwili możesz zmienić ją w stopce. <a href="https://policies.google.com/technologies/partner-sites?hl=pl">Jak Google przetwarza dane</a>.</p></details>
+      <details id="privacy"><summary>Jak działa analityka strony?</summary><p>Za Twoją zgodą autor strony, <a href="https://kivdra.com/about/">Denys Ivko</a>, korzysta z Google Analytics 4. Google otrzymuje informacje o odwiedzinach, źródle ruchu, przeglądarce, zmianie i zatwierdzeniu wyboru na kole oraz regulacji głośności na stronie. Każdą z tych trzech czynności liczymy raz na odsłonę. Zliczamy też kliknięcia w linki do pobrania dla macOS i Windows. Pliki cookie pozwalają rozpoznać kolejne wizyty. Nie włączamy personalizacji reklam. Ta analityka nie obejmuje aplikacji na komputerze.</p><p>Decyzję zapisujemy w przeglądarce na 180 dni. W każdej chwili możesz zmienić ją w stopce. <a href="https://policies.google.com/technologies/partner-sites?hl=pl">Jak Google przetwarza dane</a>.</p></details>
     </section>
   </main>
   <footer class="wrap">
@@ -142,7 +142,7 @@
     <a href="https://github.com/DenysIvko/triki-dial/issues">Zgłoś problem ↗</a>
   </footer>
   <aside id="analytics-choice" aria-label="Prywatność" hidden>
-    <p>Czy możemy używać plików cookie Google Analytics do pomiaru odwiedzin, kliknięć i użycia demo? <a href="#privacy">Szczegóły</a></p>
+    <p>Czy możemy używać plików cookie Google Analytics do pomiaru odwiedzin, kliknięć w linki do pobrania i użycia koła na stronie? <a href="#privacy">Szczegóły</a></p>
     <div><button id="decline">Nie zgadzam się</button><button id="accept">Zgadzam się</button></div>
   </aside>
 </body>

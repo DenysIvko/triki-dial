@@ -23,3 +23,32 @@ Use the existing personal EU PostHog project (for example the Agent Sessions pro
 Recommended dashboard filter: `product = triki_dial`; track daily/weekly unique installation IDs across wheel opens and action results (engagement), app-opened vs controller-connected funnel (onboarding), actions by kind/trigger (feature usage), accepted vs failed per action kind (dispatch reliability), and OS/version breakdown. Idle Bluetooth disconnects are not necessarily failures. A launch is not a confirmed installation. The installed base includes only people who opt in.
 
 GitHub release asset download counts are separate, non-unique downloads, not installs. The first-open event and unique opted-in installation IDs report observed app use only.
+
+## Website engagement (GA4)
+
+Filter the Triki Dial property to hostname exactly `triki.kivdra.com`. Use the Events
+report's event count for these names. Only opted-in page loads are represented.
+
+| Event | Counted on the website |
+| --- | --- |
+| `web_wheel_change` | First change of the highlighted shortcut per page. Scrolling over the wheel can do this incidentally. |
+| `web_wheel_confirm` | First confirmation with the center control or Enter per page, including opening the volume control. Closing it does not count. |
+| `web_volume_adjust` | First actual change in the displayed volume per page, including dragging the ring. |
+| `download_macos`, `download_windows` | Each click on the corresponding GitHub installer link, including repeat clicks. |
+
+The initial selection can be confirmed directly. These milestones can overlap.
+Report them separately and never add them up as people. The wheel runs in the
+browser. It cannot change system volume or establish a controller connection.
+No selected label, level, pointer or key data accompanies the custom events.
+
+For historical reports, `demo_start` counted the first button click, qualifying
+key press or handled scroll over the wheel per page. Keep it separate as a
+legacy interaction, including in windows spanning deployment. Do not backfill
+confirmations from it. Missing rows or incomplete days do not prove zero use.
+
+For download intent use only the two installer click events, excluding GA4's
+automatic `click` and `file_download`. For distribution, compare GitHub asset
+download counters for the same release and asset between observations. For
+desktop activation use opted-in first opens and controller connections in
+PostHog. These sources have different coverage and no shared identity. Do not
+derive an installation rate by dividing one source's totals by another's.
