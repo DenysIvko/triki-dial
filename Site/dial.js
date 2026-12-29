@@ -14,7 +14,7 @@ const buttons = items.map(([name, path], i) => {
   button.style.left = 50 + 34 * Math.sin(angle) + '%';
   button.style.top = 50 - 34 * Math.cos(angle) + '%';
   button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + path + '"/></svg>' + name;
-  button.onclick = () => { index = i; mode = false; draw(); };
+  button.onclick = () => selectItem(i);
   el('items').appendChild(button);
   return button;
 });
@@ -38,15 +38,29 @@ function draw(message) {
   el('hint').textContent = message || (mode ? 'Kliknij, aby zakończyć' : 'Kliknij, aby wybrać');
   if ((mode && !drag) || message) reset = setTimeout(() => { mode = false; draw(); }, mode ? 4000 : 1400);
 }
-function turn(direction) {
-  if (mode) level = Math.min(100, Math.max(0,level + direction * 2));
-  else index = (index + direction + items.length) % items.length;
+function selectItem(i) {
+  const changed = index !== i;
+  index = i;
+  mode = false;
   draw();
+  if (changed) dial.dispatchEvent(new Event('triki:selection'));
+}
+function adjustVolume(value) {
+  const changed = level !== value;
+  level = value;
+  draw();
+  if (changed) dial.dispatchEvent(new Event('triki:volume'));
+}
+function turn(direction) {
+  if (mode) adjustVolume(Math.min(100, Math.max(0, level + direction * 2)));
+  else selectItem((index + direction + items.length) % items.length);
 }
 function clickDial() {
+  const closing = mode;
   if (index === 0) { mode = !mode; draw(); }
   else if (index === 1) { playing = !playing; draw(playing ? 'Odtwarzanie' : 'Pauza'); }
-  else draw('Wybrano w demie');
+  else draw('Wybrano skrót');
+  if (!closing) dial.dispatchEvent(new Event('triki:confirm'));
 }
 el('center').onclick = clickDial;
 el('prev').onclick = () => turn(-1);
@@ -72,8 +86,7 @@ ring.onpointermove = e => {
   const turns = Math.atan2(Math.sin(delta), Math.cos(delta)) / (2 * Math.PI);
   drag.angle = angle;
   drag.value = Math.max(0, Math.min(100, drag.value + turns * 100));
-  level = Math.round(drag.value);
-  draw();
+  adjustVolume(Math.round(drag.value));
 };
 ring.onlostpointercapture = e => {
   if (drag?.id !== e.pointerId) return;

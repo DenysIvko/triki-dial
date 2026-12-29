@@ -81,21 +81,31 @@
   panel.hidden = allow !== undefined;
   if (allow) start();
 
-  let demoStarted = false;
-  function demo() {
-    if (!active || demoStarted) return;
-    demoStarted = true;
-    gtag('event', 'demo_start');
+  // One milestone of each kind per page, only for changes after opt-in.
+  const wheel = document.querySelector('.dial');
+  for (const [action, name] of [
+    ['triki:selection', 'web_wheel_change'],
+    ['triki:confirm', 'web_wheel_confirm'],
+    ['triki:volume', 'web_volume_adjust']
+  ]) {
+    let recorded = false;
+    wheel.addEventListener(action, () => {
+      if (!active || recorded) return;
+      recorded = true;
+      gtag('event', name);
+    });
   }
-  const demoArea = document.querySelector('.demo');
-  demoArea.addEventListener('click', event => { if (event.target.closest('button')) demo(); });
-  demoArea.addEventListener('keydown', event => {
-    if (['Enter', 'ArrowLeft', 'ArrowRight'].includes(event.key)) demo();
-  });
-  demoArea.addEventListener('wheel', event => { if (event.defaultPrevented) demo(); });
+
+  // Keep the existing per-platform click series. Ignore unrelated links.
+  const releases = 'https://github.com/DenysIvko/triki-dial/releases/latest/download/';
+  const installers = new Map([
+    [releases + 'Triki-Dial-macOS.dmg', 'download_macos'],
+    [releases + 'Triki-Dial-Windows-x64-Setup.exe', 'download_windows']
+  ]);
   document.querySelectorAll('.downloads a').forEach(link => {
     link.addEventListener('click', () => {
-      if (active) gtag('event', link.pathname.endsWith('.dmg') ? 'download_macos' : 'download_windows');
+      const name = installers.get(link.href);
+      if (active && name) gtag('event', name);
     });
   });
 })();

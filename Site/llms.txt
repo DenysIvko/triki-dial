@@ -6,7 +6,7 @@
 
 - [Triki Dial](https://triki.kivdra.com/): opis, wymagania systemowe i instalatory.
 - [Instrukcja w Markdown](https://triki.kivdra.com/index.md): pierwsze połączenie, koło skrótów, głośność i rozwiązywanie problemów.
-- [Demo koła skrótów](https://triki.kivdra.com/#demo): symulacja w przeglądarce bez dostępu do Bluetooth i dźwięku komputera.
+- [Interaktywne koło skrótów](https://triki.kivdra.com/#demo): symulacja w przeglądarce bez dostępu do Bluetooth i dźwięku komputera.
 - [Najnowsze wydanie](https://github.com/DenysIvko/triki-dial/releases/latest): instalatory macOS i Windows oraz sumy SHA-256.
 
 ## Źródła

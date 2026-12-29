@@ -28,7 +28,7 @@ Przytrzymaj środek kapsla przez sekundę, puść i obróć kontroler. Kliknij r
 - **Play/Pause** - wstrzymaj lub wznów odtwarzanie. Na Macu sterowanie odtwarzaniem i skróty klawiaturowe mogą wymagać uprawnienia Dostępność.
 - **Edit wheel** - dodaj własne akcje i zmień ich kolejność. Na Macu możesz też uruchamiać skróty z aplikacji Skróty.
 
-[Wypróbuj demo w przeglądarce](https://triki.kivdra.com/#demo). Działa bez kontrolera i nie zmienia głośności komputera.
+[Wypróbuj koło skrótów w przeglądarce](https://triki.kivdra.com/#demo). Działa bez kontrolera i nie zmienia głośności komputera.
 
 ## Prywatność i pomoc
 
