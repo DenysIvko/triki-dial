@@ -63,6 +63,7 @@ h2{font-size:clamp(35px,4.6vw,69px);margin-bottom:36px}
 .dial{position:relative;aspect-ratio:1;border-radius:50%;border:1px solid #9c70ef;background:radial-gradient(circle,#291d3b 2%,#0e0b14 54%,#201632 92%);box-shadow:0 24px 70px #0006;isolation:isolate}
 .ticks,#pointer{position:absolute;inset:2.5%;border-radius:50%;pointer-events:none}
 .ticks{background:repeating-conic-gradient(#bcabda99 0 0.4deg,transparent 0.4deg 3deg);mask:radial-gradient(circle,transparent 67.5%,black 68%)}
+#pointer{inset-inline:49%}
 #pointer:after{content:"";position:absolute;width:2cqw;height:2cqw;background:white;top:0;left:calc(50% - 1cqw);border-radius:50%;box-shadow:0 0 12px var(--violet)}
 #ring,#speaker,.volume #items{display:none}
 .volume #ring{display:block;position:absolute;inset:5%;border-radius:50%;touch-action:none;cursor:grab;user-select:none;background:conic-gradient(transparent var(--fill),#322e3d 0),linear-gradient(#33c5e8,#9c6cff,#e940c9,#fc8745);mask:radial-gradient(closest-side,transparent 82%,black 82.4% 91%,transparent 91.4%)}
