@@ -23,6 +23,7 @@ jobs:
         with:
           name: macOS-setup-previews
           path: .build/setup-*.png
+          include-hidden-files: true
           retention-days: 7
           if-no-files-found: error
       - run: ./package-mac.sh

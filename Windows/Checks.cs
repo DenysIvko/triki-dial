@@ -223,6 +223,23 @@ internal static class Checks
         Check(editor.Visible && !guide.Visible, "Close and reopen ends practice");
         Check(cfg.ProductAnalyticsPrompted == null && cfg.ProductAnalyticsEnabled == null && cfg.ProductAnalyticsID == null,
             "No silent consent or installation ID");
+        tabs.SelectedIndex = 2;
+        var app = tabs.TabPages[2].Controls.OfType<FlowLayoutPanel>().Single();
+        var sharing = app.Controls.OfType<CheckBox>().SingleOrDefault(box => box.Text == "Share anonymous usage analytics");
+        using (var analytics = new ProductAnalytics(cfg))
+        {
+            Check(cfg.InMemory && (sharing != null) == analytics.Configured, "Only configured builds offer analytics");
+            if (sharing != null)
+            {
+                Check(sharing.Visible && sharing.Enabled && !sharing.Checked && !analytics.Enabled, "Sharing starts off");
+                sharing.Checked = true;
+                Check(analytics.Enabled && cfg.ProductAnalyticsPrompted == true && cfg.ProductAnalyticsEnabled == true
+                    && cfg.ProductAnalyticsID == null, "Explicit opt-in via Device and app remains isolated");
+                sharing.Checked = false;
+                Check(!analytics.Enabled && cfg.ProductAnalyticsPrompted == true && cfg.ProductAnalyticsEnabled == false
+                    && cfg.ProductAnalyticsID == null, "Turning sharing off withdraws consent immediately");
+            }
+        }
         dashboard.Quit();
 
         foreach (bool? choice in new bool?[] { null, false, true })
