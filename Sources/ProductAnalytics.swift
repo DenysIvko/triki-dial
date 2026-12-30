@@ -17,28 +17,10 @@ final class ProductAnalytics {
         return URLSession(configuration: config)
     }()
     private var tasks: [UUID: URLSessionDataTask] = [:]
-    private var offeringConsent = false
     var configured: Bool { key.hasPrefix("phc_") }
     var enabled: Bool { Self.canCapture(configured: configured, prompted: defaults.bool(forKey: "productAnalyticsPrompted"), enabled: defaults.bool(forKey: "productAnalyticsEnabled")) }
-    var needsConsent: Bool { configured && !defaults.bool(forKey: "productAnalyticsPrompted") }
-
     static func canCapture(configured: Bool, prompted: Bool, enabled: Bool) -> Bool {
         configured && prompted && enabled
-    }
-
-    func offerConsent(in window: NSWindow) {
-        guard needsConsent, !offeringConsent else { return }
-        offeringConsent = true
-        let prompt = NSAlert()
-        prompt.messageText = "Help improve Triki Dial?"
-        prompt.informativeText = "Help us understand how Triki is used. If you choose Share statistics, app activity, version, OS and a random installation ID are sent to PostHog EU. No paths, URLs, keystrokes or controller addresses. This is optional; Triki works without it, and you can turn it off anytime in App settings."
-        let share = prompt.addButton(withTitle: "Share statistics")
-        share.keyEquivalent = "" // Consent must be an explicit action, not an accidental Return.
-        prompt.addButton(withTitle: "Don’t share").keyEquivalent = "\u{1b}"
-        prompt.beginSheetModal(for: window) { response in
-            self.offeringConsent = false
-            self.setEnabled(response == .alertFirstButtonReturn)
-        }
     }
 
     func setEnabled(_ value: Bool) {

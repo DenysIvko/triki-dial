@@ -1,7 +1,8 @@
 import AppKit
+import CoreBluetooth
 import SwiftUI
 
-final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private let model = Controller()
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
@@ -40,11 +41,11 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateStatus()
         ProductAnalytics.shared.capture(.appOpened)
         model.options.start()
-        model.start()
-        if !UserDefaults.standard.bool(forKey: "welcomed") || ProductAnalytics.shared.needsConsent || CommandLine.arguments.contains("--settings") {
-            settings()
-            UserDefaults.standard.set(true, forKey: "welcomed")
-        }
+        let firstRun = !UserDefaults.standard.bool(forKey: "welcomed")
+        let startup = CommandLine.arguments.contains("--startup")
+            || NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: keyAELaunchedAsLogInItem) != nil
+        model.start(connect: !firstRun && CBManager.authorization != .notDetermined)
+        if !startup && (firstRun || CommandLine.arguments.contains("--settings")) { settings() }
     }
 
     private func updateStatus() {
@@ -75,6 +76,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func settings() {
         ProductAnalytics.shared.capture(.settingsOpened)
+        if !UserDefaults.standard.bool(forKey: "welcomed") {
+            model.beginSetup()
+            UserDefaults.standard.set(true, forKey: "welcomed")
+        }
         if window == nil {
             let w = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 850, height: 606),
@@ -82,6 +87,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             w.title = "Triki Dial"
             w.appearance = NSAppearance(named: .darkAqua)
             w.isReleasedWhenClosed = false
+            w.delegate = self
             w.contentView = NSHostingView(rootView: SettingsView(model: model))
             w.center()
             window = w
@@ -89,8 +95,11 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
-        if let window { ProductAnalytics.shared.offerConsent(in: window) }
     }
+
+    func windowDidResignKey(_ notification: Notification) { model.pauseSetup(true) }
+    func windowDidBecomeKey(_ notification: Notification) { model.pauseSetup(false) }
+    func windowWillClose(_ notification: Notification) { model.endSetup() }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         settings()

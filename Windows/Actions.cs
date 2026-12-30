@@ -2,6 +2,7 @@ using Microsoft.Win32;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using NAudio.CoreAudioApi;
 
 namespace Triki;
@@ -29,8 +30,11 @@ internal sealed class Config
     public double Threshold { get; set; } = .9;
     public int Sleep { get; set; } = 15;
     public bool Daily { get; set; } = true;
-    public bool ProductAnalyticsEnabled { get; set; }
-    public bool ProductAnalyticsPrompted { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ProductAnalyticsEnabled { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ProductAnalyticsPrompted { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ProductAnalyticsID { get; set; }
     public DateTime LastCheck { get; set; }
     public bool FirstRun { get; set; } = true;
@@ -41,9 +45,17 @@ internal sealed class Config
         new("Calculator",Kind.File, Path.Combine(Environment.SystemDirectory,"calc.exe")),
         new("New tab",Kind.Keystroke,Chord:Keys.Control | Keys.T)
     ];
+    internal bool InMemory { get; init; }
     public static Config Load()
     {
-        if (!File.Exists(FileName)) return new();
+        if (!File.Exists(FileName))
+        {
+            // Set the installation default once, independently of showing or replaying setup.
+            Login = true;
+            var fresh = new Config();
+            fresh.Save();
+            return fresh;
+        }
         var c = JsonSerializer.Deserialize<Config>(File.ReadAllText(FileName));
         if (c == null || c.Items.Count == 0 || c.Degrees < 10 || c.Step < 1 || c.Step > 5)
             throw new InvalidDataException("Invalid wheel settings in " + FileName);
@@ -51,6 +63,7 @@ internal sealed class Config
     }
     public void Save()
     {
+        if (InMemory) return;
         Directory.CreateDirectory(Folder);
         File.WriteAllText(FileName + ".tmp", JsonSerializer.Serialize(this));
         File.Move(FileName + ".tmp", FileName, true);

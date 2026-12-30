@@ -32,6 +32,7 @@ internal sealed class Motion
     public double Fraction => angle;
     public bool Active { get; private set; }
     public bool Pressed { get; private set; }
+    public bool HoldingToOpen => Pressed && !consumed && !Active;
     public float Impact { get; private set; }
     public int Steps { get; private set; }
     double pressAt, lastActivity, lastClick = -10, blockUntil, turnAfter, candidate, flipped;

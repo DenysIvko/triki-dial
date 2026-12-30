@@ -33,8 +33,6 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     var onSamples: ([Sample]) -> Void = { _ in }
     private var streaming = false
 
-    func start() { central = CBCentralManager(delegate: self, queue: .main) }
-
     private func state(_ message: String, live: Bool = false) {
         streaming = live
         trace(message)
@@ -123,10 +121,20 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     func pause(_ value: Bool, forget: Bool = false) {
         driftOff = nil
         paused = value
+        if forget { savedID = nil }
+        // On a new Mac the guide explains why we need Bluetooth before the
+        // first Connect creates a manager and triggers the system prompt.
+        guard let central else {
+            if paused { state("Disconnected") }
+            else {
+                state("Starting Bluetooth...")
+                self.central = CBCentralManager(delegate: self, queue: .main)
+            }
+            return
+        }
         central.stopScan()
         if let peer { central.cancelPeripheralConnection(peer) }
         reset()
-        if forget { savedID = nil }
         if paused { state("Disconnected") } else { centralManagerDidUpdateState(central) }
     }
 
@@ -175,6 +183,7 @@ final class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
         guard p === peer, c.uuid == tx else { return }
         guard c.isNotifying, let command else { return fail("Motion unavailable") }
+        if !streaming { state("Waiting for motion data") }
         // 16 g, 2000 degrees/second, 52 Hz.
         p.writeValue(
             Data([0x20, 16, 0, 0xd0, 7, 52, 0, 3]), for: command,

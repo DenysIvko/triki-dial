@@ -233,3 +233,31 @@ struct VolumeMotion {
         }
     }
 }
+
+// Practice consumes the same gestures as the live wheel but has no action dispatch.
+struct Practice {
+    enum Stage { case ready, opened, turned, cancelled, missed, selected }
+    var stage = Stage.ready
+    var index = 0
+    var release = false
+    var holding = false
+    var needsRelease = false
+    var fraction = 0.0
+
+    mutating func apply(_ event: Gesture, count: Int, pressed: Bool) {
+        guard stage != .selected else { return }
+        switch event {
+        case .open:
+            self = Practice(stage: .opened, release: pressed)
+        case .move(let steps) where stage == .opened || stage == .turned:
+            index = ((index + steps) % count + count) % count
+            stage = .turned
+        case .select where stage == .turned || stage == .opened:
+            stage = stage == .turned || count == 1 ? .selected : .missed
+        case .cancel:
+            self = Practice(stage: .cancelled)
+        default:
+            break
+        }
+    }
+}

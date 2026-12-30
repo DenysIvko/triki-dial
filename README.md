@@ -8,10 +8,19 @@ Turn a Żabka Triki into a Bluetooth shortcut wheel for macOS and Windows. Hold 
 
 ## Install
 
-- **macOS 14+** - Open Triki-Dial-macOS.dmg, drag Triki Dial into Applications, eject the disk image and launch the installed copy. Allow Bluetooth. If you use keystrokes or Play/Pause, allow Triki Dial under System Settings > Privacy & Security > Accessibility and retry.
+- **macOS 14+** - Open Triki-Dial-macOS.dmg, drag Triki Dial into Applications, eject the disk image and launch the installed copy. For keystrokes or Play/Pause, allow Triki Dial under System Settings > Privacy & Security > Accessibility. Practice works without this permission.
 - **Windows 10 2004+ or Windows 11, x64** - Run Triki-Dial-Windows-x64-Setup.exe. The installer includes .NET and uses the current user's profile. Allow Bluetooth if prompted.
 - The builds lack verified publisher signatures. macOS Gatekeeper or Windows SmartScreen may show a warning. The Mac app has an ad hoc signature and is not notarized. Compare the download against the release's SHA256SUMS.txt before installing.
-- Close Żappka or any other app connected to the cap. Press the center once to wake it and wait for the connected status. The app remembers the first Triki that supplies valid frames. Use **Forget** to change controllers.
+
+## Connect and practice
+
+1. Turn on Bluetooth. Close Żappka or any other app using your Żabka Triki. Keep the controller nearby, press the center once to wake it, then choose **Connect** in Triki Dial. Allow Bluetooth access if asked. Triki Dial finds the controller directly over Bluetooth LE without manual pairing.
+2. Wait for motion data. Triki Dial remembers the first controller that supplies valid readings. If it keeps searching, wake the controller and retry. On Mac, check System Settings > Privacy & Security > Bluetooth. On Windows, check Bluetooth in Settings. To switch controllers, choose **Forget** and reconnect under **Device** on Mac or **Device and app** on Windows.
+3. Hold the center until the wheel opens, release, then turn Triki flat until the highlight moves. Click the center briefly. Practice confirms your selection without running it. With just one action, you can click it after releasing.
+4. Choose **Finish setup**. To try a real action on the default wheel, hold the center, release and click **Volume**. Turn to adjust the sound and click again to exit.
+
+No controller handy? Choose **Skip to Wheel**. To return, open **Setup guide** in the editor (on Windows, under **Wheel**). Existing users can open it there too. Starting at login keeps the app in the background.
+
 - Close the window to keep the app running. Use **Triki > Edit wheel** on Mac or double-click the tray icon on Windows to return. Open at login is enabled by default on installed builds and can be turned off in the app settings.
 - A **blue dial** means Triki is sending motion data. A **yellow warning triangle** means the controller is unavailable. Click the Mac menu bar icon or right-click the Windows tray icon to see the connection status and choose **Connect** or **Reconnect**.
 
@@ -40,11 +49,11 @@ Rest releases Bluetooth after 15 idle minutes by default. The controller can kee
 
 The app stores settings and the remembered device locally. It checks the public GitHub Releases API for a new stable version once a day. Disable that in App settings to check manually. Update checks send no sensor data or shortcuts. Download the new release, quit the running copy, and replace the Mac app or rerun Windows Setup. Settings stay in place. No update is installed silently.
 
-The optional **Share anonymous usage analytics** setting in the App / Device and app tab is offered on first launch. Until you explicitly agree, no product events are sent; existing opt-in or opt-out choices are preserved. When you enable it, Triki Dial sends only coarse product events to PostHog EU: first observed opt-in launch, app openings, settings openings, controller connection transitions, wheel openings and action category/dispatch result. A randomly generated local installation ID, platform and app version help measure repeat usage. No controller address, motion samples, file paths, URLs, shortcut names, keystrokes, volume levels or error text are uploaded. Turning the setting off stops future collection; there is no offline backlog or session recording. PostHog receives the connection IP at the network layer, but the client disables GeoIP and person-profile processing. [Product analytics details](Docs/Analytics.md).
+To share usage statistics, open **App** on macOS or **Device and app** on Windows and enable **Share anonymous usage analytics**. The setting is off by default. Setup never asks about analytics. Updates preserve your choice. Until you explicitly agree, no product events are sent. When you enable it, Triki Dial sends only coarse product events to PostHog EU: first observed opt-in launch, app openings, settings openings, controller connection transitions, wheel openings and action category/dispatch result. A randomly generated local installation ID, platform and app version help measure repeat usage. No controller address, motion samples, file paths, URLs, shortcut names, keystrokes, volume levels or error text are uploaded. Turning the setting off stops future collection; there is no offline backlog or session recording. PostHog receives the connection IP at the network layer, but the client disables GeoIP and person-profile processing. [Product analytics details](Docs/Analytics.md).
 
 ## Development
 
-- Mac with Xcode and Swift - run `./test.sh`, `./build.sh install` and `open "$HOME/Applications/Triki Dial.app"`. Quit before rebuilding. `./package-mac.sh` builds an Intel and Apple silicon DMG. `./render.sh` renders examples. `./launch-test.sh` opens Calculator and closes it if the test started it.
+- Mac with Xcode and Swift - run `./test.sh`, `./build.sh install` and `open "$HOME/Applications/Triki Dial.app"`. Quit before rebuilding. `./package-mac.sh` builds an Intel and Apple silicon DMG. `./render.sh` tests the controller practice flow and renders examples, including setup previews in `.build/setup-*.png`. `./launch-test.sh` opens Calculator and closes it if the test started it.
 - Windows with .NET 10 - run `dotnet build Windows`, then `dotnet run --project Windows -- --self-test`. The desktop workflow builds the standalone binary, packages it with Inno Setup 6, installs it, tests the installed executable and removes it.
 - To release, update VERSION and Docs/Release.md. The desktop workflow tests both packages on pull requests. A successful main build publishes the versioned installers and SHA-256 checksums, then deploys Site to GitHub Pages.
 

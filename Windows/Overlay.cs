@@ -81,7 +81,11 @@ internal sealed class Overlay : Form
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        var g = e.Graphics;
+        PaintDial(e.Graphics, items, index, pointer, volume, notice);
+    }
+    internal static void PaintDial(Graphics g, List<Entry> items, int index, double pointer,
+        int volume = -1, string? notice = null, string? guidance = null)
+    {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
         using var lilac = new SolidBrush(Lilac);
@@ -91,7 +95,7 @@ internal sealed class Overlay : Form
             g.DrawString(text, font, color, new RectangleF(x - width / 2, y - size, width, size * 2), fmt);
         }
         if (notice != null) { TextAt(notice, 190, 44, 16, 352, lilac); return; }
-        using var gradient = Spectrum(ClientRectangle);
+        using var gradient = Spectrum(new Rectangle(0, 0, 494, 494));
         using var rim = new Pen(gradient, 3);
         g.DrawEllipse(rim, 2, 2, 490, 490);
         using var pen = new Pen(Color.FromArgb(87, 77, 104), 2);
@@ -134,6 +138,11 @@ internal sealed class Overlay : Form
         }
         TextAt($"{index + 1}  /  {items.Count}", 247, 196, 14, 160, lilac);
         TextAt(items[index].Name, 247, 233, 24, 210, Brushes.White);
+        if (guidance != null)
+        {
+            TextAt(guidance, 247, 278, 19, 222, lilac);
+            return;
+        }
         TextAt("↶  Turn   ·   Click to run  ↷", 247, 273, 15, 224, lilac);
         TextAt("Hold 1 s to cancel", 247, 300, 13, 190, Brushes.LightGray);
     }

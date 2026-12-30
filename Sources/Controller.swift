@@ -21,11 +21,11 @@ final class Controller: ObservableObject {
             if input.showing { dismiss() }
         }
     }
-    @Published var status = "Starting Bluetooth"
+    @Published var status = "Bluetooth not started"
     @Published var battery = ""
     @Published var firmware = ""
     @Published var connected = false
-    @Published var paused = false
+    @Published var paused = true
     let options = AppOptions()
     private var volume: (motion: VolumeMotion, output: Media.Output)?
     private let volumeWriter = VolumeWriter()
@@ -44,26 +44,60 @@ final class Controller: ObservableObject {
     private var targetPID: pid_t?
     private var suspended = Set<Notification.Name>()
 
-    func start() {
-        radio.onState = { [weak self] message, live in
-            guard let self else { return }
-            self.status = message
-            if self.connected != live { ProductAnalytics.shared.capture(live ? .connected : .disconnected) }
-            self.connected = live
-            self.lastActive = now
-            self.measureFrom = now
-            self.count = 0
-            if !live {
-                self.dismiss()
-                self.input = Gestures()
-                self.battery = ""
-                self.firmware = ""
-                self.meter.hz = 0
-                self.meter.held = 0
-                self.meter.turn = 0
-            }
-            self.statusChanged?()
+    @Published private(set) var setup: Practice?
+    @Published private(set) var setupPaused = false
+    private var releaseSamples = 0
+
+    private func resetInput() {
+        dismiss()
+        input = Gestures()
+        // Ignore a held button (even a partially debounced press) across mode
+        // changes and interrupted streams until we see a stable release.
+        releaseSamples = 2
+    }
+
+    func beginSetup() {
+        resetInput()
+        setupPaused = false
+        setup = Practice()
+    }
+
+    func pauseSetup(_ value: Bool) {
+        guard setup != nil, value != setupPaused else { return }
+        resetInput()
+        if setup?.stage != .selected { setup = Practice() }
+        setupPaused = value
+    }
+
+    func endSetup() {
+        guard setup != nil else { return }
+        resetInput()
+        setup = nil
+        setupPaused = false
+    }
+
+    func connectionChanged(_ message: String, _ live: Bool) {
+        status = message
+        if connected != live { ProductAnalytics.shared.capture(live ? .connected : .disconnected) }
+        connected = live
+        if live { paused = false }
+        lastActive = now
+        measureFrom = now
+        count = 0
+        if !live {
+            resetInput()
+            if setup != nil { setup = Practice() }
+            battery = ""
+            firmware = ""
+            meter.hz = 0
+            meter.held = 0
+            meter.turn = 0
         }
+        statusChanged?()
+    }
+
+    func start(connect: Bool = true) {
+        radio.onState = { [weak self] message, live in self?.connectionChanged(message, live) }
         radio.onDetails = { [weak self] name, value in
             trace("\(name) \(value)")
             if name == "Battery" { self?.battery = value }
@@ -71,7 +105,7 @@ final class Controller: ObservableObject {
             self?.statusChanged?()
         }
         radio.onSamples = { [weak self] frames in self?.receive(frames) }
-        radio.start()
+        if connect { reconnect() }
         for (center, off, on) in [
             (
                 NSWorkspace.shared.notificationCenter, NSWorkspace.screensDidSleepNotification,
@@ -123,8 +157,7 @@ final class Controller: ObservableObject {
         hud.hide()
     }
 
-    private func receive(_ frames: [Sample]) {
-        let clock = now
+    func receive(_ frames: [Sample], at clock: Double = now) {
         var tuning = prefs.tuning
         count += frames.count
         if clock - measureFrom > 2 {
@@ -136,10 +169,21 @@ final class Controller: ObservableObject {
         guard suspended.isEmpty, editing == nil, let latest = frames.last else { return }
         for f in frames {
             if f.down || simd_length(f.gyro) > 30 { lastActive = clock }
+            if setup != nil && (!connected || setupPaused || setup?.stage == .selected) { continue }
+            if releaseSamples > 0 {
+                releaseSamples = f.down ? 2 : releaseSamples - 1
+                if f.down && setup?.needsRelease == false { setup?.needsRelease = true }
+                if releaseSamples == 0 && setup?.needsRelease == true { setup?.needsRelease = false }
+                continue
+            }
             tuning.timeout = volume == nil ? 18 : Double(prefs.volumeTimeout ?? 4)
             let wasPressed = input.pressed
             let event = input.feed(f, at: clock, tuning: tuning)
             if wasPressed != input.pressed {
+                if setup != nil {
+                    if !input.pressed { setup?.release = false }
+                    setup?.holding = input.pressed && !input.showing
+                }
                 trace(
                     "button \(input.pressed ? "down" : "up"), impact \(String(format:"%.2f",input.lastImpact)) g")
             }
@@ -149,14 +193,8 @@ final class Controller: ObservableObject {
                 handle(event)
             }
         }
-        if input.showing && volume == nil {
-            if hud.state.held != input.pressed { hud.state.held = input.pressed }
-            if hud.state.fraction != input.fraction { hud.state.fraction = input.fraction }
-        } else if !input.showing && input.pressed && !input.consumed && input.held > 0.32 {
-            hud.show(.hold(min(1, input.held / tuning.hold)))
-        } else if case .hold = hud.state.display {
-            hud.hide()
-        }
+        if setup == nil { updateOverlay(tuning) }
+        else if setup?.fraction != input.fraction { setup?.fraction = input.fraction }
 
         if clock - lastMeter > 0.10, settingsWindow?.isVisible == true {
             lastMeter = clock
@@ -170,8 +208,24 @@ final class Controller: ObservableObject {
         }
     }
 
+    private func updateOverlay(_ tuning: Tuning) {
+        if input.showing && volume == nil {
+            if hud.state.held != input.pressed { hud.state.held = input.pressed }
+            if hud.state.fraction != input.fraction { hud.state.fraction = input.fraction }
+        } else if !input.showing && input.pressed && !input.consumed && input.held > 0.32 {
+            hud.show(.hold(min(1, input.held / tuning.hold)))
+        } else if case .hold = hud.state.display {
+            hud.hide()
+        }
+    }
+
     func handle(_ event: Gesture) {
         let actions = prefs.actions
+        if setup != nil {
+            guard connected, !setupPaused else { return }
+            setup?.apply(event, count: actions.count, pressed: input.pressed)
+            return
+        }
         let state = hud.state
         trace("gesture \(event)")
         switch event {

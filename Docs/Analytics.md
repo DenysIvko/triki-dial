@@ -1,6 +1,8 @@
 # Triki Dial product analytics
 
-The desktop product uses the PostHog EU event capture API. The website's existing opt-in GA4 remains separate. On first launch the app offers an explicit, optional choice to share usage statistics. Until the user actively agrees, analytics is off. Existing choices are preserved on update; the choice can be changed under App (macOS) or Device and app (Windows). Builds with no project token have no analytics control and send nothing.
+The desktop product uses the PostHog EU event capture API. The website's existing opt-in GA4 remains separate. Setup never asks about analytics. Fresh installs and upgrades with no prior choice start with sharing off. Enable or disable **Share anonymous usage analytics** under **App** on macOS or **Device and app** on Windows. Builds with no project token have no analytics control and send nothing.
+
+An existing explicit choice survives updates. The stored `productAnalyticsPrompted` flag (`ProductAnalyticsPrompted` on Windows) records a choice, including one made through Settings. Enabling requires both the choice and enabled flags. Opening, skipping, repeating or finishing the guide does not grant permission. Practice selections do not count as dispatched actions. Events before opt-in are never replayed.
 
 All accepted events have a randomly generated installation UUID, platform, version, `product=triki_dial` and an event name prefixed with `triki_`:
 

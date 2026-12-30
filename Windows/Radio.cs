@@ -25,11 +25,12 @@ internal sealed class Radio(Control ui, Config config, Action<string> status, Ac
         if (ui.IsHandleCreated && !ui.IsDisposed)
             try { ui.BeginInvoke(action); } catch (InvalidOperationException) { }
     }
-    public void Start(bool rest = false)
+    public void Start(bool rest = false, string? retry = null)
     {
         Stop(); Paused = false;
         resting = rest ? Time : 0;
-        status(rest ? "Resting · press after sleep or reconnect" : "Looking for Triki · press once to wake");
+        status(retry ?? (rest ? "Resting · press after sleep or reconnect" :
+            config.Address != 0 ? "Looking for your saved Triki" : "Looking for Triki · press once to wake"));
         try
         {
             watcher = new() { ScanningMode = BluetoothLEScanningMode.Active };
@@ -37,11 +38,22 @@ internal sealed class Radio(Control ui, Config config, Action<string> status, Ac
             watcher.Stopped += Stopped;
             watcher.Start();
         }
+        catch (UnauthorizedAccessException) { Stop(); status("Bluetooth access denied"); }
         catch { Stop(); status("Bluetooth unavailable · reconnect to retry"); }
     }
+    internal static string ScanFailure(BluetoothError error) =>
+        error is BluetoothError.ConsentRequired or BluetoothError.DisabledByPolicy
+            ? "Bluetooth access denied" : "Check Bluetooth and reconnect";
+
     void Stopped(BluetoothLEAdvertisementWatcher source, BluetoothLEAdvertisementWatcherStoppedEventArgs args)
     {
-        if (args.Error != BluetoothError.Success) Post(() => { if (source == watcher) { Stop(); status("Check Bluetooth and reconnect"); } });
+        var error = args.Error;
+        if (error != BluetoothError.Success) Post(() =>
+        {
+            if (source != watcher) return;
+            Stop();
+            status(ScanFailure(error));
+        });
     }
     void Found(BluetoothLEAdvertisementWatcher source, BluetoothLEAdvertisementReceivedEventArgs e)
     {
@@ -56,6 +68,11 @@ internal sealed class Radio(Control ui, Config config, Action<string> status, Ac
             Connect(address, type, generation);
         });
     }
+    internal static void CheckGatt(GattCommunicationStatus result)
+    {
+        if (result == GattCommunicationStatus.AccessDenied) throw new UnauthorizedAccessException();
+        if (result != GattCommunicationStatus.Success) throw new IOException();
+    }
     async void Connect(ulong address, BluetoothAddressType type, int session)
     {
         try
@@ -65,21 +82,28 @@ internal sealed class Radio(Control ui, Config config, Action<string> status, Ac
             device = d ?? throw new IOException();
             var services = await d.GetGattServicesForUuidAsync(Id(1), BluetoothCacheMode.Uncached);
             if (session != generation) { foreach (var s in services.Services) s.Dispose(); return; }
+            CheckGatt(services.Status);
             service = services.Services.First();
             var result = await service.GetCharacteristicsAsync(BluetoothCacheMode.Uncached);
             if (session != generation) return;
+            CheckGatt(result.Status);
             var rx = result.Characteristics.First(c => c.Uuid == Id(2));
             tx = result.Characteristics.First(c => c.Uuid == Id(3));
             tx.ValueChanged += Notify;
             var subscription = await tx.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify);
             if (session != generation) return;
-            if (subscription != GattCommunicationStatus.Success) throw new IOException();
+            CheckGatt(subscription);
             using var writer = new DataWriter();
             writer.WriteBytes([32, 16, 0, 208, 7, 52, 0, 3]);
             var mode = rx.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Write) ? GattWriteOption.WriteWithResponse : GattWriteOption.WriteWithoutResponse;
-            if (await rx.WriteValueAsync(writer.DetachBuffer(), mode) != GattCommunicationStatus.Success) throw new IOException();
+            CheckGatt(await rx.WriteValueAsync(writer.DetachBuffer(), mode));
+            if (session == generation && !live) status("Waiting for motion data");
         }
-        catch { if (session == generation) Start(); }
+        catch (UnauthorizedAccessException)
+        {
+            if (session == generation) { Stop(); status("Bluetooth access denied"); }
+        }
+        catch { if (session == generation) Start(retry: "Could not connect · searching again"); }
     }
     void Notify(GattCharacteristic sender, GattValueChangedEventArgs args)
     {
@@ -91,7 +115,7 @@ internal sealed class Radio(Control ui, Config config, Action<string> status, Ac
             if (sender != tx || device == null) return;
             foreach (var s in decoder.Read(bytes))
             {
-                if (live && Time - last > .45) { Start(); return; }
+                if (live && Time - last > .45) { Start(retry: "Motion interrupted · searching again"); return; }
                 if (!live)
                 {
                     live = true; activity = Time;
@@ -106,7 +130,7 @@ internal sealed class Radio(Control ui, Config config, Action<string> status, Ac
     }
     public void Tick()
     {
-        if (busy && Time - last > (live ? 2 : 12)) Start();
+        if (busy && Time - last > (live ? 2 : 12)) Start(retry: "No motion data · searching again");
         if (live && config.Sleep > 0 && Time - activity > config.Sleep * 60) Start(true);
     }
     public void Stop()

@@ -15,6 +15,17 @@ jobs:
       - uses: actions/checkout@v4
       - run: node --test Tests/site.cjs
       - run: ./test.sh
+      - name: Check controller practice and render setup previews
+        if: github.event_name == 'pull_request'
+        run: ./render.sh
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: macOS-setup-previews
+          path: .build/setup-*.png
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: error
       - run: ./package-mac.sh
         env:
           POSTHOG_PROJECT_KEY: ${{ secrets.POSTHOG_PROJECT_KEY }}
@@ -68,6 +79,10 @@ jobs:
             if (!(Test-Path $tokenFile) -or ((Get-Content $tokenFile -Raw).Trim() -cne $env:POSTHOG_PROJECT_KEY)) { throw "Installed analytics configuration missing or mismatched" }
             Write-Host "Installed analytics configuration verified"
           }
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            $env:TRIKI_TEST_SCREENS = Join-Path $env:RUNNER_TEMP 'triki-setup'
+            New-Item -ItemType Directory -Path $env:TRIKI_TEST_SCREENS -Force | Out-Null
+          }
           $check = Start-Process "$folder\TrikiDial.exe" -ArgumentList '--self-test' -PassThru -Wait
           if ($check.ExitCode) {
             if (Test-Path "$env:TEMP\triki-check.txt") { Get-Content "$env:TEMP\triki-check.txt" }
@@ -76,6 +91,14 @@ jobs:
           }
           Start-Process "$folder\unins000.exe" -ArgumentList '/VERYSILENT' -Wait
           if (Test-Path "$folder\TrikiDial.exe") { throw 'Uninstall failed' }
+      - name: Save Windows setup previews from the self-test
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-setup-previews
+          path: ${{ runner.temp }}/triki-setup/*.png
+          retention-days: 7
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: Windows-x64
