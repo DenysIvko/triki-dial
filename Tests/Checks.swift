@@ -35,6 +35,33 @@ struct Checks {
                 frames.allSatisfy { $0.down && abs($0.gyro.x + 7) < 0.001 && $0.gyro.z == 70 && $0.accel.z == -1 },
                 "units")
         }
+        var practice = Practice()
+        func exercise(_ event: Gesture, count: Int = 8, pressed: Bool = false) {
+            practice.apply(event, count: count, pressed: pressed)
+        }
+        exercise(.select)
+        exercise(.strongClick)
+        exercise(.doubleClick)
+        check(practice.stage == .ready, "Practice ignores unmatched selections and shortcuts")
+        exercise(.open, pressed: true)
+        check(practice.stage == .opened && practice.release, "Prompt for release after opening")
+        exercise(.select)
+        check(practice.stage == .missed, "Multi-item practice teaches turning before selection")
+        exercise(.open)
+        exercise(.move(-1))
+        check(practice.stage == .turned && practice.index == 7, "Practice wraps counterclockwise")
+        exercise(.cancel)
+        exercise(.select)
+        check(practice.stage == .cancelled && practice.index == 0, "Cancellation discards practice progress")
+        exercise(.open)
+        exercise(.move(9))
+        exercise(.select)
+        exercise(.open)
+        check(practice.stage == .selected && practice.index == 1, "A real selection persists until exit or restart")
+        practice = Practice()
+        exercise(.open, count: 1)
+        exercise(.select, count: 1)
+        check(practice.stage == .selected && practice.index == 0, "Single-item practice needs no turn")
         var engine = Gestures()
         var t = Tuning()
         var time = 0.0

@@ -106,6 +106,7 @@ struct Wheel: View {
     var fraction = 0.0
     var held = false
     var compact = false
+    var guidance: String?
     var choose: ((Int) -> Void)?
 
     var body: some View {
@@ -145,15 +146,16 @@ struct Wheel: View {
                     .lineLimit(2).minimumScaleFactor(0.65).multilineTextAlignment(.center)
                     .frame(width: 204)
                 Text(
-                    compact
-                        ? "Select to edit" : held ? "Release to turn" : "Click to run"
+                    guidance ?? (compact ? "Select to edit" : held ? "Release to turn" : "Click to run")
                 )
                 .foregroundStyle(.white.opacity(0.78)).font(.system(size: 16))
-                HStack(spacing: 12) {
-                    Image(systemName: "arrow.counterclockwise")
-                    Text("Turn").font(.system(size: 14, weight: .medium))
-                    Image(systemName: "arrow.clockwise")
-                }.foregroundStyle(lilac).font(.system(size: 17, weight: .medium))
+                if guidance == nil {
+                    HStack(spacing: 12) {
+                        Image(systemName: "arrow.counterclockwise")
+                        Text("Turn").font(.system(size: 14, weight: .medium))
+                        Image(systemName: "arrow.clockwise")
+                    }.foregroundStyle(lilac).font(.system(size: 17, weight: .medium))
+                }
             }.allowsHitTesting(false)
         }
         .foregroundStyle(.white)

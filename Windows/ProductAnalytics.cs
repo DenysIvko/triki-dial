@@ -14,8 +14,7 @@ internal sealed class ProductAnalytics(Config config) : IDisposable
     readonly SemaphoreSlim slots = new(8);
     CancellationTokenSource cancellation = new();
     public bool Configured => token.StartsWith("phc_", StringComparison.Ordinal);
-    public bool NeedsConsent => Configured && !config.ProductAnalyticsPrompted;
-    public bool Enabled => CanCapture(Configured, config.ProductAnalyticsPrompted, config.ProductAnalyticsEnabled);
+    public bool Enabled => CanCapture(Configured, config.ProductAnalyticsPrompted == true, config.ProductAnalyticsEnabled == true);
     internal static bool CanCapture(bool configured, bool prompted, bool enabled) => configured && prompted && enabled;
 
     static string ReadToken()
@@ -30,7 +29,7 @@ internal sealed class ProductAnalytics(Config config) : IDisposable
         config.ProductAnalyticsPrompted = true;
         config.ProductAnalyticsEnabled = enabled && Configured;
         config.Save();
-        if (config.ProductAnalyticsEnabled) { if (!wasEnabled) Capture(Event.AppOpened); }
+        if (Enabled) { if (!wasEnabled) Capture(Event.AppOpened); }
         else { cancellation.Cancel(); cancellation.Dispose(); cancellation = new(); }
     }
 
@@ -60,7 +59,7 @@ internal sealed class ProductAnalytics(Config config) : IDisposable
 
     public void Capture(Event e, Kind? kind = null, Trigger? trigger = null, Result? result = null)
     {
-        if (!Enabled || !slots.Wait(0)) return;
+        if (!Enabled || config.InMemory || !slots.Wait(0)) return;
         try
         {
             bool newInstallation = !Guid.TryParse(config.ProductAnalyticsID, out _);

@@ -150,7 +150,7 @@ struct Readings: View {
     }
 }
 
-private struct ControllerBackdrop: View {
+struct ControllerBackdrop: View {
     var body: some View {
         ZStack {
             RadialGradient(
@@ -186,72 +186,12 @@ struct SettingsView: View {
     private var focused: Int { min(model.focus, actions.count - 1) }
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    Circle().fill(model.connected ? lilac : .orange).frame(width: 9, height: 9)
-                    Text(model.status).font(.system(size: 15, weight: .semibold))
-                    Spacer()
-                    if !model.battery.isEmpty {
-                        Label("≈" + model.battery, systemImage: batterySymbol).monospacedDigit()
-                            .help("Estimate reported by Triki on connection. Values can change under load.")
-                    }
-                }.frame(height: 24)
-                Spacer()
-                Wheel(actions: actions, index: focused, compact: true) { i in
-                    model.focus = i
-                    tab = 0
-                    model.editing = actions[i]
-                }
-                .scaleEffect(0.845).frame(width: 396, height: 396)
-                Spacer()
-                Text(
-                    model.connected
-                        ? model.recent
-                        : model.paused
-                            ? "Connect to use your controller"
-                            : model.status.hasPrefix("Resting")
-                                ? "Press after sleep or choose Reconnect now"
-                                : "Press the center of Triki once to wake it"
-                )
-                .font(.system(size: 14, weight: .medium)).lineLimit(1)
-                .foregroundStyle(model.connected ? lilac : .white).padding(.bottom, 14)
-                Readings(meter: model.meter)
+        Group {
+            if let practice = model.setup {
+                SetupGuide(model: model, practice: practice)
+            } else {
+                settings
             }
-            .padding(22).frame(width: 448).foregroundStyle(.white).background(ControllerBackdrop())
-            VStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    HStack(spacing: 7) {
-                        Image(systemName: "dial.high.fill").font(.system(size: 18))
-                        Text("Triki Dial").font(.system(size: 21, weight: .heavy, design: .rounded))
-                    }
-                    .foregroundStyle(ink).padding(.vertical, 7).padding(.horizontal, 12)
-                    .background(
-                        lilac,
-                        in: UnevenRoundedRectangle(
-                            topLeadingRadius: 7, bottomLeadingRadius: 7,
-                            bottomTrailingRadius: 25, topTrailingRadius: 25))
-                    Spacer()
-                    Text("For Żabka Triki").font(.callout.weight(.medium)).foregroundStyle(.secondary)
-                    Spacer()
-                    OptionsButton(options: model.options)
-                }
-                Picker("Settings", selection: $tab) {
-                    Text("Wheel").tag(0)
-                    Text("Gestures").tag(1)
-                    Text("Device").tag(2)
-                    Text("App").tag(3)
-                }.labelsHidden().pickerStyle(.segmented)
-                if tab == 0 { list }
-                if tab == 1 { gestures }
-                if tab == 2 { device }
-                if tab == 3 { AppPanel(model: model, options: model.options) }
-                Spacer(minLength: 0)
-                Divider()
-                Text(
-                    "Hold for \(model.prefs.hold, specifier:"%g") s, release, then turn and click.\nHold for 1 s with the wheel open to cancel."
-                ).foregroundStyle(.secondary).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-            }.padding(24).frame(width: 402)
         }
         .frame(width: 850, height: 606)
         .background(Color(red: 0.125, green: 0.118, blue: 0.15))
@@ -281,6 +221,71 @@ struct SettingsView: View {
                 model.prefs.actions.removeAll { $0.id == action.id }
             }
             Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var settings: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Circle().fill(model.connected ? lilac : .orange).frame(width: 9, height: 9)
+                    Text(model.status).font(.system(size: 15, weight: .semibold))
+                    Spacer()
+                    if !model.battery.isEmpty {
+                        Label("≈" + model.battery, systemImage: batterySymbol).monospacedDigit()
+                            .help("Estimate reported by Triki on connection. Values can change under load.")
+                    }
+                }.frame(height: 24)
+                Spacer()
+                Wheel(actions: actions, index: focused, compact: true) { i in
+                    model.focus = i
+                    tab = 0
+                    model.editing = actions[i]
+                }
+                .scaleEffect(0.845).frame(width: 396, height: 396)
+                Spacer()
+                Text(model.connected ? model.recent : model.connectionHint)
+                .font(.system(size: 14, weight: .medium)).lineLimit(1)
+                .foregroundStyle(model.connected ? lilac : .white).padding(.bottom, 14)
+                Readings(meter: model.meter)
+            }
+            .padding(22).frame(width: 448).foregroundStyle(.white).background(ControllerBackdrop())
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    HStack(spacing: 7) {
+                        Image(systemName: "dial.high.fill").font(.system(size: 18))
+                        Text("Triki Dial").font(.system(size: 21, weight: .heavy, design: .rounded))
+                    }
+                    .foregroundStyle(ink).padding(.vertical, 7).padding(.horizontal, 12)
+                    .background(
+                        lilac,
+                        in: UnevenRoundedRectangle(
+                            topLeadingRadius: 7, bottomLeadingRadius: 7,
+                            bottomTrailingRadius: 25, topTrailingRadius: 25))
+                    Spacer()
+                    Button("Setup guide") {
+                        tab = 0
+                        model.beginSetup()
+                    }.keyboardShortcut("g", modifiers: [.command, .shift])
+                    Spacer()
+                    OptionsButton(options: model.options)
+                }
+                Picker("Settings", selection: $tab) {
+                    Text("Wheel").tag(0)
+                    Text("Gestures").tag(1)
+                    Text("Device").tag(2)
+                    Text("App").tag(3)
+                }.labelsHidden().pickerStyle(.segmented)
+                if tab == 0 { list }
+                if tab == 1 { gestures }
+                if tab == 2 { device }
+                if tab == 3 { AppPanel(model: model, options: model.options) }
+                Spacer(minLength: 0)
+                Divider()
+                Text(
+                    "Hold for \(model.prefs.hold, specifier:"%g") s, release, then turn and click.\nHold for 1 s with the wheel open to cancel."
+                ).foregroundStyle(.secondary).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            }.padding(24).frame(width: 402)
         }
     }
 
@@ -427,10 +432,11 @@ struct SettingsView: View {
         }
     }
 
-    private func privacy(_ pane: String) {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(pane)") {
-            NSWorkspace.shared.open(url)
-        }
+}
+
+func privacy(_ pane: String) {
+    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(pane)") {
+        NSWorkspace.shared.open(url)
     }
 }
 
@@ -450,10 +456,10 @@ struct AppPanel: View {
     @ObservedObject var model: Controller
     @ObservedObject var options: AppOptions
     @AppStorage("dailyChecks") private var dailyChecks = true
-    @AppStorage("productAnalyticsEnabled") private var productAnalytics = false
+    @State private var productAnalytics = ProductAnalytics.shared.enabled
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 15) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Volume mode").font(.headline)
             Stepper(
                 "Close after \(model.prefs.volumeTimeout ?? 4) s",
@@ -476,8 +482,9 @@ struct AppPanel: View {
             if ProductAnalytics.shared.configured {
                 Toggle("Share anonymous usage analytics", isOn: Binding(get: { productAnalytics }, set: {
                     ProductAnalytics.shared.setEnabled($0)
+                    productAnalytics = ProductAnalytics.shared.enabled
                 }))
-                Text("Optional: app version, connection and action categories only. No names, paths, URLs or keystrokes.")
+                Text("Optional. PostHog EU receives a random installation ID, app version, platform, app and wheel opens, connections and action categories and results. No paths, URLs or keys. Turn off here to stop sharing.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Button("Check for updates") { options.check() }
